@@ -284,6 +284,9 @@ body.adding #map{cursor:crosshair}
   .searchbox{min-width:0;height:38px;padding:0 10px}
   .searchbox input{min-width:0;width:100%}
   .night-btn{width:38px;height:38px;flex:none}
+  .proximity-alert{flex-direction:column;align-items:stretch;width:calc(100% - 20px);top:10px}
+  .proximity-alert .btn-bypass{width:100%;justify-content:center}
+  #dismissAlert{position:absolute;top:8px;right:10px}
   .btn-primary span{display:none}
   .btn-primary{padding:11px 13px}
   .menu-btn{display:grid;place-items:center}

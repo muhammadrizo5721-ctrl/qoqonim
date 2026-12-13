@@ -509,16 +509,19 @@ addBtn.addEventListener("click", () => {
 });
 
 const modal = document.getElementById("modal");
-map.on("click", e => {
-  if (!adding) return;
-  pendingLatLng = e.latlng;
+function openAddModal(lat, lng) {
+  pendingLatLng = { lat, lng };
   setAdding(false);
   document.getElementById("coordsText").textContent =
-    `Joylashuv: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)} · Qo‘qon`;
+    `Joylashuv: ${lat.toFixed(5)}, ${lng.toFixed(5)} · Qo‘qon`;
   document.getElementById("titleInput").value = "";
   document.getElementById("noteInput").value = "";
   modal.classList.remove("hidden");
   setTimeout(() => document.getElementById("titleInput").focus(), 50);
+}
+map.on("click", e => {
+  if (!adding) return;
+  openAddModal(e.latlng.lat, e.latlng.lng);
 });
 function closeModal() { modal.classList.add("hidden"); pendingLatLng = null; }
 document.getElementById("closeModal").addEventListener("click", closeModal);
@@ -554,6 +557,7 @@ let userMarker = null, accuracyCircle = null, watchId = null, tracking = false;
 const proximityLine = L.polyline([], { color:"#dc2626", weight:3, dashArray:"6 8", opacity:.85 }).addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 let alertedIds = new Set(), autoBypassIds = new Set();
+let alertDismissedId = null;
 let currentAlertReport = null, currentRouteCoords = null;
 // Antiradar holati
 let antiRadarOn = false, manualSpeedLimit = null, autoSpeedInfo = null;
@@ -638,7 +642,7 @@ function onPosition(pos) {
   const alertBox = document.getElementById("proximityAlert");
   const nearest = nearestReport(myPos);
 
-  reports.forEach(r => { if (haversineM(myPos, r) > REARM_DIST) { alertedIds.delete(r.id); autoBypassIds.delete(r.id); } });
+  reports.forEach(r => { if (haversineM(myPos, r) > REARM_DIST) { alertedIds.delete(r.id); autoBypassIds.delete(r.id); if (alertDismissedId === r.id) alertDismissedId = null; } });
 
   if (nearest) {
     nearEl.textContent = `Eng yaqin GAI: ${formatDist(nearest.dist)} — ${nearest.report.title} (${timeAgo(nearest.report.time)})`;
@@ -653,7 +657,7 @@ function onPosition(pos) {
       document.getElementById("proximityTitle").textContent = nearest.dist <= WARN_DIST ? "Diqqat: GAI juda yaqinda!" : "GAI yaqinlashmoqda";
       document.getElementById("proximityText").textContent =
         `${formatDist(nearest.dist)} oldinda — ${nearest.report.title} (${timeAgo(nearest.report.time)}). Aylanib o‘tish yo‘lini ko‘rsataymi?`;
-      alertBox.classList.remove("hidden");
+      alertBox.classList.toggle("hidden", alertDismissedId === nearest.report.id);
       if (nearest.dist <= WARN_DIST && !alertedIds.has(nearest.report.id)) {
         alertedIds.add(nearest.report.id);
         if (navigator.vibrate) navigator.vibrate(200);
@@ -1022,7 +1026,10 @@ document.addEventListener("click", e => {
   if (r) { map.closePopup(); computeBypass(r); }
 });
 document.getElementById("bypassBtn").addEventListener("click", () => { if (currentAlertReport) computeBypass(currentAlertReport); });
-document.getElementById("dismissAlert").addEventListener("click", () => document.getElementById("proximityAlert").classList.add("hidden"));
+document.getElementById("dismissAlert").addEventListener("click", () => {
+  alertDismissedId = currentAlertReport?.id || null;
+  document.getElementById("proximityAlert").classList.add("hidden");
+});
 document.getElementById("clearRouteBtn").addEventListener("click", clearRoute);
 document.getElementById("closeRouteBtn").addEventListener("click", clearRoute);
 document.getElementById("fitRouteBtn").addEventListener("click", () => {
@@ -1129,6 +1136,10 @@ function initMap3D() {
     pitch: 58, bearing: -18, maxPitch: 70, attributionControl: false,
   });
   map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "top-left");
+  map3d.on("click", e => {
+    if (!adding) return;
+    openAddModal(e.lngLat.lat, e.lngLat.lng);
+  });
   map3d.on("load", () => {
     addBuildings3D();
     renderMarkers3D(); drawRoute3D(); drawNav3D(); syncUser3D();
