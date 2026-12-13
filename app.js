@@ -130,18 +130,83 @@ const markerLayer = (L.markerClusterGroup
   : L.layerGroup()).addTo(map);
 let markersById = {};
 
-const ICONS = {
-  post:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v5c0 4.6-3 7.7-7 9-4-1.3-7-4.4-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
-  patrol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 16v-4l9-5 9 5v4"/><path d="M5 16v4h14v-4"/><circle cx="7.5" cy="20" r="0"/><path d="M8 10h8"/></svg>',
-  radar:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>',
-  check:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+const GLYPHS = {
+  // GAI post: oltin hoshiyali ko'k qalqon, yulduz va kamar
+  post: `
+    <path d="M22 7.5 L31.5 10.8 V18 C31.5 24.6 27.8 28.8 22 31 C16.2 28.8 12.5 24.6 12.5 18 V10.8 Z" fill="#1d4ed8" stroke="#f59e0b" stroke-width="1.8"/>
+    <path d="M22 10.2 L29 12.6 V18 C29 23 26.2 26.2 22 28.2 C17.8 26.2 15 23 15 18 V12.6 Z" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1"/>
+    <polygon points="22,14.6 23.2,17.1 25.9,17.5 23.9,19.4 24.4,22.1 22,20.7 19.6,22.1 20.1,19.4 18.1,17.5 20.8,17.1" fill="#fde68a"/>
+    <path d="M16.5 24.6 Q22 27.2 27.5 24.6" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round"/>`,
+  // Patrul mashinasi: old ko'rinish, qizil-ko'k miltillovchi chiroq bar, faralar, g'ildiraklar
+  patrol: `
+    <rect x="7" y="25.5" width="4.5" height="5.5" rx="1.6" fill="#111827"/>
+    <rect x="32.5" y="25.5" width="4.5" height="5.5" rx="1.6" fill="#111827"/>
+    <path d="M11 21 L14.6 13.4 Q15.4 11.8 17.2 11.8 H26.8 Q28.6 11.8 29.4 13.4 L33 21 Z" fill="#0f2a52"/>
+    <path d="M13.6 19.8 L16.2 14.2 H27.8 L30.4 19.8 Z" fill="#7dd3fc"/>
+    <path d="M22 14.2 V19.8" stroke="#0f2a52" stroke-width="1.4"/>
+    <rect x="16.2" y="9.2" width="11.6" height="3.6" rx="1.8" fill="#111827"/>
+    <rect x="16.9" y="9.9" width="4.9" height="2.2" rx="1.1" fill="#ef4444"/>
+    <rect x="22.2" y="9.9" width="4.9" height="2.2" rx="1.1" fill="#3b82f6"/>
+    <rect x="5.5" y="20.5" width="33" height="9.5" rx="3" fill="#f8fafc" stroke="#334155" stroke-width="1"/>
+    <path d="M5.5 24.5 H38.5" stroke="#cbd5e1" stroke-width="1"/>
+    <circle cx="10.2" cy="26.6" r="1.8" fill="#fde68a" stroke="#b45309" stroke-width=".6"/>
+    <circle cx="33.8" cy="26.6" r="1.8" fill="#fde68a" stroke="#b45309" stroke-width=".6"/>
+    <rect x="18.8" y="26" width="6.4" height="2.4" rx="1.1" fill="#334155"/>
+    <rect x="20.3" y="28.6" width="3.4" height="1.7" rx=".6" fill="#ffffff" stroke="#94a3b8" stroke-width=".5"/>`,
+  // Radar/kamera: korpus, linza, quyosh soyaboni, to'lqinlar
+  radar: `
+    <rect x="20.9" y="23" width="2.4" height="8.5" fill="#64748b"/>
+    <path d="M9.5 13.5 L13.8 9.8 H26.6 L31 13.5 Z" fill="#94a3b8"/>
+    <rect x="11" y="13" width="19" height="11.5" rx="2.4" fill="#e2e8f0" stroke="#334155" stroke-width="1"/>
+    <circle cx="18" cy="18.8" r="4.7" fill="#0f172a"/>
+    <circle cx="18" cy="18.8" r="3.1" fill="#1e3a8a"/>
+    <circle cx="18" cy="18.8" r="1.7" fill="#38bdf8"/>
+    <circle cx="16.7" cy="17.4" r=".9" fill="#ffffff" opacity=".9"/>
+    <rect x="24.6" y="15.6" width="3.6" height="3.2" rx=".9" fill="#f59e0b" stroke="#92400e" stroke-width=".6"/>
+    <circle cx="27.6" cy="22.4" r="1.1" fill="#ef4444"/>
+    <path d="M33 14.5 Q36.4 18.8 33 23.1" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+    <path d="M35.6 11.8 Q40.4 18.8 35.6 25.7" fill="none" stroke="#ffffff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>`,
+  // Tekshiruv: jodugar tayoqchali yo'l patruli xodimi (kaska, hi-vis jilet)
+  check: `
+    <path d="M27.8 19.8 L32.6 14.6 L34.3 16.2 L29.4 21.6 Z" fill="#1d4ed8"/>
+    <polygon points="33.2,16.6 39.4,9.9 41.1,11.5 34.9,18.2" fill="#f8fafc" stroke="#64748b" stroke-width=".5"/>
+    <polygon points="35.6,14.1 37.3,12.3 38.7,13.6 37,15.4" fill="#ef4444"/>
+    <polygon points="32.9,17 34.6,15.2 36,16.5 34.3,18.3" fill="#ef4444" opacity="0"/>
+    <circle cx="22" cy="13.8" r="4.7" fill="#f2c79b" stroke="#b07a45" stroke-width=".6"/>
+    <path d="M17.1 13 Q22 8.1 26.9 13 L26.9 14.6 H17.1 Z" fill="#0f2a52"/>
+    <circle cx="22" cy="11.7" r="1.15" fill="#fbbf24"/>
+    <path d="M16.9 14.6 H27.1 L28.6 16.4 H18.4 Z" fill="#0b1e3a"/>
+    <path d="M16.3 20.2 L13.2 25.8 L15.1 27.1 L17.8 22.2 Z" fill="#1d4ed8"/>
+    <path d="M15.2 30.2 L16.6 19.6 Q22 17.4 27.4 19.6 L28.8 30.2 Z" fill="#a3e635" stroke="#3f6212" stroke-width=".7"/>
+    <path d="M16.1 23.4 H27.9" stroke="#f8fafc" stroke-width="1.7"/>
+    <path d="M22 19.4 V30.2" stroke="#3f6212" stroke-width=".9"/>`,
 };
+const PIN_COLORS = {
+  post: ["#60a5fa", "#1e3a8a"],
+  patrol: ["#fbbf24", "#d97706"],
+  radar: ["#f87171", "#b91c1c"],
+  check: ["#a78bfa", "#6d28d9"],
+};
+function pinSVG(type) {
+  const c = PIN_COLORS[type] || PIN_COLORS.post;
+  const gid = "pin-" + type, sid = "shine-" + type;
+  return `<svg viewBox="0 0 44 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient>
+      <radialGradient id="${sid}" cx="0.35" cy="0.22" r="0.85"><stop offset="0" stop-color="#ffffff" stop-opacity=".5"/><stop offset=".55" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+    </defs>
+    <path d="M22 2C11 2 4 10 4 19.5 4 32 22 51 22 51S40 32 40 19.5C40 10 33 2 22 2Z" fill="url(#${gid})" stroke="#ffffff" stroke-width="2"/>
+    <path d="M22 2C11 2 4 10 4 19.5 4 32 22 51 22 51S40 32 40 19.5C40 10 33 2 22 2Z" fill="url(#${sid})"/>
+    <circle cx="22" cy="19" r="13" fill="#ffffff" fill-opacity=".96" stroke="#00000022" stroke-width="1"/>
+    ${GLYPHS[type] || GLYPHS.post}
+  </svg>`;
+}
 
 function makeIcon(r) {
   const type = r.type, active = isActive(r);
   return L.divIcon({
-    className: "", iconSize: [34, 38], iconAnchor: [17, 36], popupAnchor: [0, -34],
-    html: `<div class="gai-pin-wrap${active ? " is-active" : " is-old"}"><div class="gai-marker m-${type}">${ICONS[type] || ICONS.post}</div></div>`,
+    className: "", iconSize: [44, 52], iconAnchor: [22, 51], popupAnchor: [0, -48],
+    html: `<div class="gai-pin-wrap${active ? " is-active" : " is-old"}"><div class="gai-marker">${pinSVG(type)}</div></div>`,
   });
 }
 
@@ -1078,7 +1143,7 @@ function renderMarkers3D() {
   visibleReports().forEach(r => {
     const el = document.createElement("div");
     el.className = `gai-pin-wrap${isActive(r) ? " is-active" : " is-old"}`;
-    el.innerHTML = `<div class="gai-marker m-${r.type}">${ICONS[r.type] || ICONS.post}</div>`;
+    el.innerHTML = `<div class="gai-marker">${pinSVG(r.type)}</div>`;
     map3dMarkers[r.id] = new maplibregl.Marker({ element: el, anchor: "bottom" })
       .setLngLat([r.lng, r.lat])
       .setPopup(new maplibregl.Popup({ offset: 28, closeButton: true }).setHTML(popupHtml(r)))
