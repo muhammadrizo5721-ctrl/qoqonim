@@ -630,6 +630,8 @@ const SPEED_CENTRE = { lat: 40.5286, lng: 70.9428 };
 const SPEED_X = 111320 * Math.cos(SPEED_CENTRE.lat * Math.PI / 180), SPEED_Y = 110540;
 let speedSegments = null, speedPlaces = [];
 let lastFix = null, smoothedSpeedKmh = null;
+let dispPos = null, animFrom = null, animTo = null, animStart = 0, animDur = 1000, gpsRafId = null, smoothHeading = 0, lastAccColor = "";
+let heading3dMode = false, hudOn = false;
 let antiBeepedKeys = new Set();
 let audioCtx = null;
 
@@ -658,9 +660,17 @@ function formatDur(sec) {
 }
 
 function userIcon(heading) {
-  const rot = heading == null ? 45 : heading;
-  return L.divIcon({ className:"", iconSize:[38,38], iconAnchor:[19,19],
-    html:`<div class="user-wrap"><svg class="user-arrow" style="transform:rotate(${rot}deg);opacity:${heading==null?0.45:1}" viewBox="0 0 24 24"><path d="M12 1.8 L20 21 L12 16.4 L4 21 Z" fill="#1e4ed8" stroke="#fff" stroke-width="1.4"/></svg></div>` });
+  const rot = heading == null ? 0 : heading;
+  return L.divIcon({ className:"", iconSize:[44,44], iconAnchor:[22,22],
+    html:`<div class="user-wrap"><div class="user-wedge" style="transform:rotate(${rot}deg);opacity:${heading==null?0:1}"></div><div class="user-dotcore"></div></div>` });
+}
+function compassName(deg) {
+  const dirs = ["Shimol", "Shim-sharq", "Sharq", "Janubiy-sharq", "Janub", "Janubiy-g‘arb", "G‘arb", "Shimol-g‘arb"];
+  return dirs[Math.round(deg / 45) % 8];
+}
+function interpAngle(a, b, t) {
+  let d = ((b - a + 540) % 360) - 180;
+  return (a + d * t + 360) % 360;
 }
 
 function nearestReport(pos) {
@@ -683,23 +693,35 @@ function onPosition(pos) {
       if (inst < 250) smoothedSpeedKmh = smoothedSpeedKmh == null ? inst : smoothedSpeedKmh * 0.55 + inst * 0.45;
     }
   }
+  const prevFixTs = lastFix?.time || null;
   lastFix = { lat: c.latitude, lng: c.longitude, time: nowTs };
   const speedKmh = (typeof c.speed === "number" && c.speed >= 0) ? c.speed * 3.6 : smoothedSpeedKmh;
   myPos = { lat: c.latitude, lng: c.longitude, heading: heading ?? myPos?.heading ?? null, accuracy: c.accuracy, speed: c.speed, speedKmh };
+  animFrom = dispPos ? { ...dispPos } : { lat: myPos.lat, lng: myPos.lng, heading: myPos.heading, accuracy: myPos.accuracy };
+  animTo = { ...myPos };
+  animStart = performance.now();
+  animDur = prevFixTs ? Math.min(2200, Math.max(900, nowTs - prevFixTs)) : 900;
+  if (!dispPos) dispPos = { ...animTo };
 
   if (!userMarker) {
     userMarker = L.marker([myPos.lat, myPos.lng], { icon: userIcon(myPos.heading) }).bindPopup("Siz shu yerdasiz").addTo(map);
     map.flyTo([myPos.lat, myPos.lng], Math.max(map.getZoom(), 15), { duration: .8 });
-  } else {
-    userMarker.setLatLng([myPos.lat, myPos.lng]);
-    userMarker.setIcon(userIcon(myPos.heading));
   }
   if (!accuracyCircle) accuracyCircle = L.circle([myPos.lat, myPos.lng], { radius: c.accuracy || 50, color:"#2563eb", weight:1, fillOpacity:.08 }).addTo(map);
-  else { accuracyCircle.setLatLng([myPos.lat, myPos.lng]); accuracyCircle.setRadius(c.accuracy || 50); }
 
+  const accM = Math.round(c.accuracy || 0);
+  const accQ = accM <= 10 ? "a'lo" : accM <= 30 ? "yaxshi" : accM <= 60 ? "o'rtacha" : "kuchsiz";
   const speedTxt = (myPos.speedKmh != null) ? ` · ${Math.round(myPos.speedKmh)} km/soat` : "";
   document.getElementById("myCoords").textContent =
-    `Siz: ${myPos.lat.toFixed(5)}, ${myPos.lng.toFixed(5)}${speedTxt} · aniqlik ~${Math.round(c.accuracy || 0)} m`;
+    `Siz: ${myPos.lat.toFixed(5)}, ${myPos.lng.toFixed(5)}${speedTxt} · aniqlik ~${accM} m (${accQ})`;
+  const gdEl = document.getElementById("gpsDetail");
+  if (gdEl) {
+    const parts = [myPos.heading != null ? `Yo‘nalish: ${Math.round(myPos.heading)}° (${compassName(myPos.heading)})` : "Yo‘nalish: —"];
+    if (c.altitude != null) parts.push(`Balandlik: ${Math.round(c.altitude)} m`);
+    parts.push("Fix: " + new Date(c.timestamp || nowTs).toLocaleTimeString());
+    gdEl.textContent = parts.join(" · ");
+    gdEl.classList.remove("hidden");
+  }
 
   const nearEl = document.getElementById("nearestGai");
   const alertBox = document.getElementById("proximityAlert");
@@ -730,12 +752,95 @@ function onPosition(pos) {
     }
   }
 
-  syncUser3D();
   updateAutoSpeed();
   if (antiRadarOn) updateAntiRadar();
-
-  if (tracking && document.getElementById("followToggle").checked) map.panTo([myPos.lat, myPos.lng], { animate: true, duration: .6 });
+  if (hudOn) updateHud();
 }
+
+// ---------- Silliq GPS animatsiyasi + HUD ----------
+function startGpsAnimation() {
+  if (gpsRafId) return;
+  const step = t => {
+    gpsRafId = requestAnimationFrame(step);
+    if (!tracking || !animTo) return;
+    const k = Math.min(1, (t - animStart) / animDur);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const from = animFrom || animTo;
+    dispPos = {
+      lat: from.lat + (animTo.lat - from.lat) * e,
+      lng: from.lng + (animTo.lng - from.lng) * e,
+      heading: (from.heading != null && animTo.heading != null) ? interpAngle(from.heading, animTo.heading, e) : animTo.heading,
+      accuracy: (from.accuracy || 50) + ((animTo.accuracy || 50) - (from.accuracy || 50)) * e,
+    };
+    if (dispPos.heading != null) smoothHeading = dispPos.heading;
+    if (userMarker) {
+      userMarker.setLatLng([dispPos.lat, dispPos.lng]);
+      const wEl = userMarker.getElement()?.querySelector(".user-wedge");
+      if (wEl) { wEl.style.transform = `rotate(${dispPos.heading ?? 0}deg)`; wEl.style.opacity = dispPos.heading == null ? 0 : 1; }
+    }
+    if (accuracyCircle) {
+      accuracyCircle.setLatLng([dispPos.lat, dispPos.lng]);
+      accuracyCircle.setRadius(Math.max(5, dispPos.accuracy || 50));
+      const accC = (dispPos.accuracy || 50) <= 15 ? "#2563eb" : (dispPos.accuracy || 50) <= 40 ? "#0284c7" : (dispPos.accuracy || 50) <= 100 ? "#d97706" : "#dc2626";
+      if (accC !== lastAccColor) { lastAccColor = accC; accuracyCircle.setStyle({ color: accC, fillColor: accC, fillOpacity: .12 }); }
+    }
+    if (mode3d && map3d) {
+      syncUser3D(dispPos);
+      const followOn = document.getElementById("followToggle")?.checked;
+      if (followOn) {
+        if (heading3dMode && dispPos.heading != null) map3d.jumpTo({ center: [dispPos.lng, dispPos.lat], bearing: smoothHeading });
+        else map3d.jumpTo({ center: [dispPos.lng, dispPos.lat] });
+      }
+    } else if (tracking && document.getElementById("followToggle")?.checked) {
+      map.setView([dispPos.lat, dispPos.lng], map.getZoom(), { animate: false });
+    }
+  };
+  gpsRafId = requestAnimationFrame(step);
+}
+function stopGpsAnimation() {
+  if (gpsRafId) { cancelAnimationFrame(gpsRafId); gpsRafId = null; }
+}
+function updateHud() {
+  const speedEl = document.getElementById("hudSpeed");
+  if (!speedEl) return;
+  const kmh = myPos?.speedKmh;
+  speedEl.textContent = kmh == null ? "0" : Math.round(kmh);
+  const limRaw = effectiveLimit();
+  const lim = limRaw === 0 ? 999 : limRaw;
+  const over = kmh != null && kmh > lim + 2;
+  speedEl.classList.toggle("over", over);
+  document.getElementById("hudLimit").textContent = limRaw === 0 ? "∞" : limRaw;
+  document.getElementById("hudRoad").textContent = autoSpeedInfo ? (autoSpeedInfo.name || autoSpeedInfo.highway + " yo‘li") : "—";
+  const hazardEl = document.getElementById("hudHazard");
+  const barEl = document.getElementById("hudBarFill");
+  const warnEl = document.getElementById("hudWarn");
+  const near = myPos ? nearestRadar(myPos) : null;
+  if (!near) {
+    hazardEl.textContent = "Radar topilmadi";
+    barEl.style.width = "0%";
+    warnEl.classList.toggle("hidden", !over);
+    return;
+  }
+  const ahead = myPos.heading == null || angleDiff(myPos.heading, bearingDeg(myPos, near.report)) <= 50;
+  hazardEl.textContent = `${formatDist(near.dist)} · ${ahead ? "OLDINDA" : "CHETDA"} — ${near.report.title}`;
+  barEl.style.width = `${Math.max(0, Math.min(100, 100 - near.dist / 10))}%`;
+  barEl.style.background = near.dist <= 250 ? "#ef4444" : near.dist <= 500 ? "#f59e0b" : "#22c55e";
+  warnEl.classList.toggle("hidden", !(ahead && near.dist <= 1000 && over));
+}
+document.getElementById("hudBtn").addEventListener("click", () => {
+  hudOn = !hudOn;
+  document.getElementById("hudMode").classList.toggle("hidden", !hudOn);
+  document.getElementById("hudBtn").classList.toggle("active", hudOn);
+  if (hudOn) {
+    if (!tracking) toggleTracking();
+    if (myPos) updateHud();
+  }
+});
+document.getElementById("hudClose").addEventListener("click", () => document.getElementById("hudBtn").click());
+document.getElementById("headingToggle").addEventListener("change", e => {
+  heading3dMode = e.target.checked;
+  saveSettings({ heading3d: heading3dMode });
+});
 
 // ---------- Antiradar ----------
 function speakAlert(text) {
@@ -975,13 +1080,13 @@ function setTrackingUi() {
 
 function toggleTracking() {
   if (tracking) {
-    navigator.geolocation.clearWatch(watchId); watchId = null; tracking = false;
+    navigator.geolocation.clearWatch(watchId); watchId = null; tracking = false; stopGpsAnimation();
     setTrackingUi(); toast("Jonli kuzatuv to‘xtatildi. Oxirgi joyingiz xaritada qoldi.");
     return;
   }
   if (!navigator.geolocation) return toast("Gejoylashuv bu brauzerda mavjud emas.");
   if (!window.isSecureContext) return toast("Jonli joylashuv faqat localhost yoki HTTPSda ishlaydi. Saytni http://localhost:8000 orqali oching.");
-  tracking = true; setTrackingUi();
+  tracking = true; setTrackingUi(); startGpsAnimation();
   toast("Jonli kuzatuv yoqildi — joylashuvingiz jonli ko‘rsatiladi.");
   watchId = navigator.geolocation.watchPosition(onPosition, () => {
     toast("Joylashuv aniqlanmadi: brauzerda ruxsat bering va GPSni yoqing.");
@@ -1218,19 +1323,20 @@ function renderMarkers3D() {
   });
 }
 
-function syncUser3D() {
-  if (!map3d || !myPos) return;
+function syncUser3D(disp) {
+  const p = disp || myPos;
+  if (!map3d || !p) return;
   if (!map3dUserMarker) {
     map3dUserEl = document.createElement("div");
     map3dUserEl.className = "user-wrap";
-    map3dUserEl.innerHTML = `<svg class="user-arrow" viewBox="0 0 24 24"><path d="M12 1.8 L20 21 L12 16.4 L4 21 Z" fill="#1e4ed8" stroke="#fff" stroke-width="1.4"/></svg>`;
+    map3dUserEl.innerHTML = `<div class="user-wedge"></div><div class="user-dotcore"></div>`;
     map3dUserMarker = new maplibregl.Marker({ element: map3dUserEl, anchor: "center" })
-      .setLngLat([myPos.lng, myPos.lat]).addTo(map3d);
+      .setLngLat([p.lng, p.lat]).addTo(map3d);
   } else {
-    map3dUserMarker.setLngLat([myPos.lng, myPos.lat]);
+    map3dUserMarker.setLngLat([p.lng, p.lat]);
   }
-  const svg = map3dUserEl.querySelector("svg");
-  if (svg) svg.style.transform = `rotate(${myPos.heading ?? 45}deg)`;
+  const wedge = map3dUserEl.querySelector(".user-wedge");
+  if (wedge) { wedge.style.transform = `rotate(${p.heading ?? 0}deg)`; wedge.style.opacity = p.heading == null ? 0 : 1; }
 }
 
 function drawRoute3D() {
@@ -1705,6 +1811,8 @@ if (appSettings.filter) {
   document.querySelectorAll("#filters .chip").forEach(c => c.classList.toggle("active", c.dataset.filter === activeFilter));
 }
 document.getElementById("followToggle").checked = appSettings.follow !== false;
+heading3dMode = !!appSettings.heading3d;
+document.getElementById("headingToggle").checked = heading3dMode;
 document.getElementById("followToggle").addEventListener("change", e => saveSettings({ follow: e.target.checked }));
 document.getElementById("soundToggle").checked = appSettings.sound !== false;
 document.getElementById("soundToggle").addEventListener("change", e => saveSettings({ sound: e.target.checked }));
