@@ -181,3 +181,60 @@ async fn websocket_snapshot_and_broadcast() {
     assert!(got_pong, "pong kelmadi");
     server.abort();
 }
+
+#[tokio::test]
+async fn poi_crud_owner_only() {
+    let app = build_router(test_state(), PathBuf::from("."));
+    // Yaratish
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/pois")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({
+                    "clientId": "u-poi-1", "cat": "school", "name": "Test maktab 9",
+                    "lat": 40.53, "lng": 70.95, "ownerToken": "poi-tok"
+                }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), 1_000_000).await.unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let id = v["id"].as_str().unwrap().to_string();
+    assert_eq!(v["mine"], true);
+
+    // Ro'yxatda bor
+    let res = app
+        .clone()
+        .oneshot(Request::builder().uri("/api/pois").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let bytes = axum::body::to_bytes(res.into_body(), 1_000_000).await.unwrap();
+    let list: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(list.as_array().unwrap().iter().any(|p| p["id"] == id));
+
+    // Boshqa token bilan o'chirib bo'lmaydi
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder().method("DELETE").uri(format!("/api/pois/{id}"))
+                .header("x-owner-token", "wrong").body(Body::empty()).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+    // Egasi o'chiradi
+    let res = app
+        .oneshot(
+            Request::builder().method("DELETE").uri(format!("/api/pois/{id}"))
+                .header("x-owner-token", "poi-tok").body(Body::empty()).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}

@@ -37,7 +37,7 @@ pub struct Report {
     pub created_at: i64, // ms epoch
     pub updated_at: i64,
     pub confirms: i64,
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub owner_hash: Option<String>,
 }
 
@@ -80,6 +80,73 @@ impl Report {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Poi {
+    pub id: String,
+    pub client_id: Option<String>,
+    pub cat: String,
+    pub name: String,
+    pub note: String,
+    pub sub: String,
+    pub addr: String,
+    pub opening: String,
+    pub phone: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub created_at: i64,
+    #[serde(default)]
+    pub owner_hash: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoiOut {
+    pub id: String,
+    pub client_id: Option<String>,
+    pub cat: String,
+    pub name: String,
+    pub note: String,
+    pub sub: String,
+    pub addr: String,
+    pub opening: String,
+    pub phone: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub created_at: i64,
+    pub mine: bool,
+}
+
+impl Poi {
+    fn to_out(&self, owner_token: Option<&str>) -> PoiOut {
+        let mine = match (&self.owner_hash, owner_token) {
+            (Some(h), Some(t)) => *h == hash_token(t),
+            _ => false,
+        };
+        PoiOut {
+            id: self.id.clone(), client_id: self.client_id.clone(), cat: self.cat.clone(),
+            name: self.name.clone(), note: self.note.clone(), sub: self.sub.clone(),
+            addr: self.addr.clone(), opening: self.opening.clone(), phone: self.phone.clone(),
+            lat: self.lat, lng: self.lng, created_at: self.created_at, mine,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePoiReq {
+    pub client_id: Option<String>,
+    pub cat: String,
+    pub name: String,
+    #[serde(default)] pub note: String,
+    #[serde(default)] pub sub: String,
+    #[serde(default)] pub addr: String,
+    #[serde(default)] pub opening: String,
+    #[serde(default)] pub phone: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub owner_token: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateReq {
@@ -107,6 +174,7 @@ pub struct WsQuery {
 
 pub struct Store {
     pub reports: HashMap<String, Report>,
+    pub pois: HashMap<String, Poi>,
 }
 
 #[derive(Clone)]
@@ -132,10 +200,10 @@ pub fn hash_token(token: &str) -> String {
 
 impl AppState {
     pub fn new(data_file: PathBuf) -> Self {
-        let reports = load_reports(&data_file);
+        let (reports, pois) = load_store(&data_file);
         let (tx, _) = broadcast::channel(512);
         Self {
-            store: Arc::new(Mutex::new(Store { reports })),
+            store: Arc::new(Mutex::new(Store { reports, pois })),
             tx,
             clients: Arc::new(AtomicUsize::new(0)),
             data_file,
@@ -150,14 +218,22 @@ impl AppState {
         v.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         v
     }
+    async fn snapshot_pois_sorted(&self) -> Vec<Poi> {
+        let store = self.store.lock().await;
+        let mut v: Vec<Poi> = store.pois.values().cloned().collect();
+        v.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        v
+    }
     async fn persist(&self) {
         let reports = self.snapshot_sorted().await;
+        let pois = self.snapshot_pois_sorted().await;
         let path = self.data_file.clone();
         tokio::task::spawn_blocking(move || {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            if let Ok(data) = serde_json::to_string(&reports) {
+            let payload = serde_json::json!({ "reports": reports, "pois": pois });
+            if let Ok(data) = serde_json::to_string(&payload) {
                 let tmp = path.with_extension("json.tmp");
                 if std::fs::write(&tmp, data).is_ok() {
                     let _ = std::fs::rename(&tmp, &path);
@@ -174,13 +250,30 @@ impl AppState {
     }
 }
 
-fn load_reports(path: &std::path::Path) -> HashMap<String, Report> {
+fn load_store(path: &std::path::Path) -> (HashMap<String, Report>, HashMap<String, Poi>) {
     if let Ok(text) = std::fs::read_to_string(path) {
-        if let Ok(list) = serde_json::from_str::<Vec<Report>>(&text) {
-            return list.into_iter().map(|r| (r.id.clone(), r)).collect();
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            // v2: {"reports":[...],"pois":[...]}; v1: [...] (faqat reports)
+            let (reports_v, pois_v) = if let Some(obj) = v.as_object() {
+                (obj.get("reports").cloned(), obj.get("pois").cloned())
+            } else {
+                (Some(v.clone()), None)
+            };
+            let reports: HashMap<String, Report> = reports_v
+                .and_then(|x| serde_json::from_value::<Vec<Report>>(x).ok())
+                .map(|v| v.into_iter().map(|r| (r.id.clone(), r)).collect())
+                .unwrap_or_default();
+            let pois: HashMap<String, Poi> = pois_v
+                .and_then(|x| serde_json::from_value::<Vec<Poi>>(x).ok())
+                .map(|v| v.into_iter().map(|p| (p.id.clone(), p)).collect())
+                .unwrap_or_default();
+            if !reports.is_empty() || !pois.is_empty() {
+                return (reports, pois);
+            }
         }
     }
-    seed_reports().into_iter().map(|r| (r.id.clone(), r)).collect()
+    let reports = seed_reports().into_iter().map(|r| (r.id.clone(), r)).collect();
+    (reports, HashMap::new())
 }
 
 fn seed_reports() -> Vec<Report> {
@@ -351,6 +444,87 @@ async fn delete_report(State(state): State<AppState>, Path(id): Path<String>, he
     Json(serde_json::json!({ "ok": true, "id": id })).into_response()
 }
 
+// ---------------- POI (joylar) ----------------
+
+async fn list_pois(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let token = owner_token_from(&headers);
+    let list: Vec<PoiOut> = state
+        .snapshot_pois_sorted()
+        .await
+        .iter()
+        .map(|p| p.to_out(token.as_deref()))
+        .collect();
+    Json(serde_json::to_value(list).unwrap_or(serde_json::Value::Array(vec![]))).into_response()
+}
+
+async fn create_poi(State(state): State<AppState>, Json(body): Json<CreatePoiReq>) -> Response {
+    let name = body.name.trim().to_string();
+    let valid_cats = ["school", "kindergarten", "shop", "restaurant", "usta", "other"];
+    if name.is_empty() || name.chars().count() > 120 {
+        return err(StatusCode::BAD_REQUEST, "name 1..120 belgi bo'lishi kerak");
+    }
+    if !valid_cats.contains(&body.cat.as_str()) {
+        return err(StatusCode::BAD_REQUEST, "cat noto'g'ri");
+    }
+    if !body.lat.is_finite() || !body.lng.is_finite() || !(-90.0..=90.0).contains(&body.lat) || !(-180.0..=180.0).contains(&body.lng) {
+        return err(StatusCode::BAD_REQUEST, "lat/lng noto'g'ri");
+    }
+    let token = body.owner_token.clone();
+    let out = {
+        let mut store = state.store.lock().await;
+        if let Some(cid) = &body.client_id {
+            if let Some(existing) = store.pois.values().find(|p| p.client_id.as_deref() == Some(cid.as_str())) {
+                let existing = existing.clone();
+                drop(store);
+                return Json(serde_json::to_value(existing.to_out(token.as_deref())).unwrap()).into_response();
+            }
+        }
+        let poi = Poi {
+            id: format!("p{}", uuid::Uuid::new_v4().simple()),
+            client_id: body.client_id.clone(),
+            cat: body.cat.clone(),
+            name: name.clone(),
+            note: body.note.trim().chars().take(300).collect(),
+            sub: body.sub.trim().chars().take(40).collect(),
+            addr: body.addr.trim().chars().take(120).collect(),
+            opening: body.opening.trim().chars().take(80).collect(),
+            phone: body.phone.trim().chars().take(40).collect(),
+            lat: body.lat,
+            lng: body.lng,
+            created_at: now_ms(),
+            owner_hash: token.as_deref().map(hash_token),
+        };
+        let out = poi.to_out(token.as_deref());
+        store.pois.insert(poi.id.clone(), poi);
+        out
+    };
+    state.persist().await;
+    state.broadcast(serde_json::json!({ "event": "poi_created", "poi": out }));
+    Json(serde_json::to_value(&out).unwrap()).into_response()
+}
+
+async fn delete_poi(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    let token = owner_token_from(&headers);
+    let token_hash = token.as_deref().map(hash_token);
+    let allowed = {
+        let store = state.store.lock().await;
+        match store.pois.get(&id) {
+            None => return err(StatusCode::NOT_FOUND, "joy topilmadi"),
+            Some(p) => p.owner_hash.is_some() && p.owner_hash == token_hash,
+        }
+    };
+    if !allowed {
+        return err(StatusCode::FORBIDDEN, "faqat o'z joyingizni o'chirish mumkin");
+    }
+    {
+        let mut store = state.store.lock().await;
+        store.pois.remove(&id);
+    }
+    state.persist().await;
+    state.broadcast(serde_json::json!({ "event": "poi_deleted", "id": id }));
+    Json(serde_json::json!({ "ok": true, "id": id })).into_response()
+}
+
 // ---------------- WebSocket ----------------
 
 async fn ws_handler(
@@ -427,6 +601,8 @@ pub fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/reports", get(list_reports).post(create_report))
         .route("/api/reports/{id}/confirm", post(confirm_report))
         .route("/api/reports/{id}", delete(delete_report))
+        .route("/api/pois", get(list_pois).post(create_poi))
+        .route("/api/pois/{id}", delete(delete_poi))
         .route("/ws", get(ws_handler))
         .fallback_service(ServeDir::new(&static_dir).fallback(ServeFile::new(index)))
         .layer(CorsLayer::permissive())

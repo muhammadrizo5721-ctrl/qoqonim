@@ -248,6 +248,26 @@ button,input,textarea{font:inherit}
 .conn-pill{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:1000;background:#92400e;color:#fff;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
 .conn-pill.on{background:#166534}
 
+/* Joylar (POI) */
+.poi-panel{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+.poi-panel .filters{margin-bottom:4px}
+.poi-status{font-size:11px;color:var(--muted);white-space:nowrap}
+.poi-note{font-size:11.5px;color:var(--muted);margin:4px 0 12px;line-height:1.45}
+.poi-badge{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.35);display:grid;place-items:center;color:#fff}
+.poi-badge svg{width:15px;height:15px}
+.poi-school{background:#2563eb}
+.poi-kindergarten{background:#ec4899}
+.poi-shop{background:#d97706}
+.poi-restaurant{background:#dc2626}
+.poi-usta{background:#475569}
+.poi-other{background:#0d9488}
+.kind-row{display:flex;gap:8px;margin-bottom:14px}
+.kind-card{flex:1;border:1.5px solid var(--line);border-radius:999px;padding:9px 10px;text-align:center;cursor:pointer;font-weight:700;font-size:14px;margin:0!important}
+.kind-card input{display:none}
+.kind-card:has(input:checked){background:var(--blue-dark);color:#fff;border-color:var(--blue-dark)}
+.field-label{display:block;font-weight:600;font-size:14px;margin-bottom:8px}
+.night .poi-badge{border-color:#e2e8f0}
+
 /* Modal */
 .modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2000;display:grid;place-items:center;padding:16px}
 .modal{background:#fff;width:100%;max-width:480px;border-radius:18px;padding:22px;box-shadow:var(--shadow);max-height:92vh;overflow-y:auto}

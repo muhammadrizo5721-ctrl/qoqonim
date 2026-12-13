@@ -337,6 +337,22 @@ async function syncOutbox() {
         const oldId = local.id;
         upsertServerReport(sr, oldId);
         outbox.forEach(o => { if (o.id === oldId) o.id = sr.id; });
+      } else if (op.op === "poi_create") {
+        const localPoi = userPois.find(x => x.id === op.clientId);
+        if (!localPoi) { outbox.shift(); saveOutbox(); continue; }
+        res = await apiFetch(apiUrl("/api/pois"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId: localPoi.id, cat: localPoi.cat, name: localPoi.name, note: localPoi.note || "", sub: localPoi.sub || "", addr: localPoi.addr || "", opening: localPoi.opening || "", phone: localPoi.phone || "", lat: localPoi.lat, lng: localPoi.lng, ownerToken: deviceToken }),
+        });
+        if (!res.ok) break;
+        const sp = await res.json();
+        const oldId = localPoi.id;
+        userPois = userPois.filter(x => x.id !== oldId); saveUserPois();
+        if (!serverPois.some(x => x.id === sp.id)) serverPois.unshift({ ...sp, source: "user" });
+        outbox.forEach(o => { if (o.id === oldId) o.id = sp.id; });
+      } else if (op.op === "poi_delete") {
+        res = await apiFetch(apiUrl(`/api/pois/${op.id}`), { method: "DELETE" });
+        if (!res.ok && res.status !== 404) break;
       } else if (op.op === "confirm") {
         res = await apiFetch(apiUrl(`/api/reports/${op.id}/confirm`), { method: "POST" });
         if (!res.ok && res.status !== 404) break;
@@ -371,6 +387,15 @@ function handleWsMessage(raw) {
   } else if (msg.event === "report_deleted") {
     reports = reports.filter(r => r.id !== msg.id);
     saveReports(); scheduleRender();
+  } else if (msg.event === "poi_created" && msg.poi) {
+    const sp = msg.poi;
+    if (sp.clientId) userPois = userPois.filter(x => x.id !== sp.clientId);
+    const idx = serverPois.findIndex(x => x.id === sp.id);
+    if (idx >= 0) serverPois[idx] = { ...sp, source: "user" }; else serverPois.unshift({ ...sp, source: "user" });
+    saveUserPois(); renderPois();
+  } else if (msg.event === "poi_deleted") {
+    serverPois = serverPois.filter(x => x.id !== msg.id);
+    renderPois();
   } else if (msg.event === "presence") {
     updateConnStatus(msg.clients);
   } else if (msg.event === "resync") {
@@ -424,7 +449,7 @@ async function syncFromServer() {
     const pendingLocal = reports.filter(r => r.mine && String(r.id).startsWith("u") && !list.some(s => s.clientId === r.id));
     reports = [...list.map(serverReportToLocal), ...pendingLocal];
     serverOnline = true;
-    saveReports(); scheduleRender(); syncOutbox();
+    saveReports(); scheduleRender(); syncOutbox(); fetchPois();
     if (!ws || ws.readyState > 1) connectWS();
   } catch (_) {
     serverOnline = false; updateConnStatus(); scheduleHealthRetry();
@@ -525,6 +550,27 @@ modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
 document.getElementById("addForm").addEventListener("submit", e => {
   e.preventDefault();
   if (!pendingLatLng) return;
+  const kind = document.querySelector('input[name="addKind"]:checked')?.value || "gai";
+  if (kind === "poi") {
+    const cat = document.querySelector('input[name="poiType"]:checked').value;
+    const poi = {
+      id: "u" + Date.now(), cat,
+      name: document.getElementById("titleInput").value.trim(),
+      note: document.getElementById("noteInput").value.trim(),
+      sub: "", addr: "", opening: "", phone: "",
+      lat: pendingLatLng.lat, lng: pendingLatLng.lng, mine: true, source: "user",
+    };
+    userPois.unshift(poi); saveUserPois();
+    queueOp({ op: "poi_create", clientId: poi.id }); syncOutbox();
+    closeModal();
+    poiEnabled.add(cat);
+    document.querySelector(`#poiFilters [data-poi="${cat}"]`)?.classList.add("active");
+    renderPois(); updatePoiCounts();
+    if (mode3d && map3d) map3d.flyTo({ center: [poi.lng, poi.lat], zoom: 16 });
+    else map.flyTo([poi.lat, poi.lng], 16, { duration: .8 });
+    toast("Joy qo‘shildi. Rahmat!");
+    return;
+  }
   const type = document.querySelector('input[name="type"]:checked').value;
   const r = {
     id: "u" + Date.now(),
@@ -1128,7 +1174,7 @@ function initMap3D() {
   });
   map3d.on("load", () => {
     addBuildings3D();
-    renderMarkers3D(); drawRoute3D(); drawNav3D(); syncUser3D();
+    renderMarkers3D(); drawRoute3D(); drawNav3D(); syncUser3D(); initPoi3D();
   });
   renderMarkers3D();
 }
@@ -1194,6 +1240,7 @@ function setMode3D(on) {
   } else {
     setTimeout(() => map.invalidateSize(), 60);
     if (map3d) { const c = map3d.getCenter(); map.setView([c.lat, c.lng], Math.round(map3d.getZoom()), { animate: false }); }
+    renderPois();
   }
 }
 document.getElementById("toggle3dBtn").addEventListener("click", () => setMode3D(!mode3d));
@@ -1361,6 +1408,174 @@ document.getElementById("shareBtn").addEventListener("click", async () => {
   catch (_) { toast(url); }
 });
 
+// ---------- Joylar (POI): maktab, bog'cha, do'kon, restoran, usta (faqat yaqinlashtirganda) ----------
+const POI_LABELS = { school: "Maktab", kindergarten: "Bog‘cha", shop: "Do‘kon", restaurant: "Restoran/kafe", usta: "Usta", other: "Boshqa joy" };
+const POI_COLORS = { school: "#2563eb", kindergarten: "#ec4899", shop: "#d97706", restaurant: "#dc2626", usta: "#475569", other: "#0d9488" };
+const POI_MINZOOM = { school: 15, kindergarten: 16, shop: 17, restaurant: 16, usta: 16, other: 16 };
+const POI_ICONS = {
+  school: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5C6.5 4 9.5 4.2 12 6c2.5-1.8 5.5-2 8-.5v12.8c-2.5-1.5-5.5-1.3-8 .5-2.5-1.8-5.5-2-8-.5Z"/><path d="M12 6v12.3"/></svg>',
+  kindergarten: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="7" height="7" rx="1"/><rect x="13" y="11" width="7" height="7" rx="1"/><rect x="8.5" y="4" width="7" height="7" rx="1"/></svg>',
+  shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5.5 8h13l-1.2 12.5H6.7Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
+  restaurant: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M5.5 18.5a6.5 6.5 0 0 1 13 0"/><path d="M12 11.8v-1.6"/><circle cx="12" cy="8.2" r="1.1"/><path d="M3 21h18"/></svg>',
+  usta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-10.3a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10.3" r="2.4"/></svg>',
+};
+let poiStatic = [], serverPois = [], userPois = [];
+let poiEnabled = new Set(Object.keys(POI_LABELS));
+try { userPois = JSON.parse(localStorage.getItem("qoqonim_user_pois_v1") || "[]"); } catch (_) {}
+function saveUserPois() { try { localStorage.setItem("qoqonim_user_pois_v1", JSON.stringify(userPois)); } catch (_) {} }
+const poiLayer = L.layerGroup().addTo(map);
+
+function allPois() {
+  return [...poiStatic, ...serverPois, ...userPois.filter(u => !serverPois.some(s => s.clientId === u.id))];
+}
+function poiIcon(cat) {
+  return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="poi-badge poi-${cat}">${POI_ICONS[cat] || POI_ICONS.other}</div>` });
+}
+function poiPopupHtml(p) {
+  const lines = [];
+  if (p.addr) lines.push(esc(p.addr));
+  if (p.opening) lines.push("Ish vaqti: " + esc(p.opening));
+  if (p.phone) lines.push(esc(p.phone));
+  if (p.note) lines.push(esc(p.note));
+  return `<div>
+    <div class="popup-type" style="color:${POI_COLORS[p.cat] || "#475569"}">${esc(POI_LABELS[p.cat] || p.cat)}${p.sub ? " · " + esc(p.sub) : ""}</div>
+    <strong style="font-size:15px">${esc(p.name || POI_LABELS[p.cat] || "Joy")}</strong>
+    ${lines.map(l => `<p class="popup-note">${l}</p>`).join("")}
+    <p class="popup-note">${p.source === "user" ? "Foydalanuvchi qo‘shgan" : "OpenStreetMap"}</p>
+    ${p.mine ? `<div class="popup-actions"><button class="btn-delete" data-poi-delete="${p.id}">O‘chirish</button></div>` : ""}
+  </div>`;
+}
+function renderPois() {
+  poiLayer.clearLayers();
+  if (mode3d) { refreshPoi3D(); return; }
+  const z = map.getZoom();
+  if (z < 15) return;
+  const bounds = map.getBounds().pad(0.08);
+  const center = map.getCenter();
+  let cand = allPois().filter(p => poiEnabled.has(p.cat) && z >= POI_MINZOOM[p.cat] && bounds.contains([p.lat, p.lng]));
+  if (cand.length > 450) {
+    const prio = { school: 0, kindergarten: 1, restaurant: 2, usta: 3, other: 4, shop: 5 };
+    cand.sort((a, b) => (prio[a.cat] - prio[b.cat]) || (haversineM(center, a) - haversineM(center, b)));
+    cand = cand.slice(0, 450);
+  }
+  cand.forEach(p => {
+    L.marker([p.lat, p.lng], { icon: poiIcon(p.cat), keyboard: false }).bindPopup(poiPopupHtml(p)).addTo(poiLayer);
+  });
+}
+let poiRenderTimer = null;
+function scheduleRenderPois() {
+  if (poiRenderTimer) clearTimeout(poiRenderTimer);
+  poiRenderTimer = setTimeout(renderPois, 180);
+}
+map.on("zoomend moveend", scheduleRenderPois);
+function updatePoiCounts() {
+  Object.keys(POI_LABELS).forEach(c => {
+    const el = document.getElementById("poiCount-" + c);
+    if (el) el.textContent = " (" + allPois().filter(p => p.cat === c).length + ")";
+  });
+}
+async function loadPoiDb() {
+  const statusEl = document.getElementById("poiDbStatus");
+  try {
+    const res = await fetch("pois.json");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const db = await res.json();
+    poiStatic = (db.pois || []).map((a, i) => ({
+      id: "osm" + i, lat: a[0], lng: a[1], cat: a[2], name: a[3] || "", sub: a[4] || "",
+      addr: a[5] || "", opening: a[6] || "", phone: a[7] || "", note: "", source: "osm", mine: false,
+    }));
+    if (statusEl) statusEl.textContent = poiStatic.length + " joy (OSM)";
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "Baza topilmadi";
+  }
+  updatePoiCounts();
+  renderPois();
+}
+async function fetchPois() {
+  try {
+    const res = await apiFetch(apiUrl("/api/pois"));
+    if (!res.ok) return;
+    const list = await res.json();
+    if (Array.isArray(list)) {
+      serverPois = list.map(p => ({ ...p, source: "user" }));
+      updatePoiCounts();
+      renderPois();
+    }
+  } catch (_) {}
+}
+document.getElementById("poiFilters").addEventListener("click", e => {
+  const b = e.target.closest("[data-poi]");
+  if (!b) return;
+  const c = b.dataset.poi;
+  if (poiEnabled.has(c)) { poiEnabled.delete(c); b.classList.remove("active"); }
+  else { poiEnabled.add(c); b.classList.add("active"); }
+  renderPois();
+});
+document.addEventListener("click", e => {
+  const d = e.target.closest("[data-poi-delete]");
+  if (!d) return;
+  const id = d.dataset.poiDelete;
+  if (userPois.some(p => p.id === id)) {
+    userPois = userPois.filter(p => p.id !== id);
+    outbox = outbox.filter(o => !(o.op === "poi_create" && o.clientId === id));
+  } else {
+    serverPois = serverPois.filter(p => p.id !== id);
+    queueOp({ op: "poi_delete", id });
+  }
+  saveUserPois(); saveOutbox(); syncOutbox(); renderPois();
+  toast("Joy o‘chirildi.");
+});
+document.querySelectorAll('input[name="addKind"]').forEach(r => r.addEventListener("change", e => {
+  const isPoi = e.target.value === "poi";
+  document.getElementById("gaiTypeLabel").classList.toggle("hidden", isPoi);
+  document.getElementById("poiTypeWrap").classList.toggle("hidden", !isPoi);
+  document.getElementById("noteInput").placeholder = isPoi
+    ? "Izoh (ixtiyoriy): manzil, ish vaqti, telefon…"
+    : "Masalan: mashinalarni to‘xtatib tekshiryapti, harakat yo‘nalishi…";
+}));
+// 3D POI qatlamlari (MapLibre GeoJSON circle, kategoriya bo'yicha minzoom)
+let poi3dReady = false;
+function poiFeatures() {
+  return allPois().map(p => ({
+    type: "Feature", geometry: { type: "Point", coordinates: [p.lng, p.lat] },
+    properties: { id: p.id, name: p.name || "", cat: p.cat, sub: p.sub || "", addr: p.addr || "", opening: p.opening || "", phone: p.phone || "", note: p.note || "", source: p.source || "osm", mine: p.mine ? "1" : "" },
+  }));
+}
+function updatePoi3DFilters() {
+  if (!poi3dReady || !map3d) return;
+  Object.keys(POI_MINZOOM).forEach(c => {
+    if (map3d.getLayer("poi-" + c)) map3d.setLayoutProperty("poi-" + c, "visibility", poiEnabled.has(c) ? "visible" : "none");
+  });
+}
+function refreshPoi3D() {
+  if (!poi3dReady || !map3d) return;
+  const src = map3d.getSource("pois");
+  if (src) src.setData({ type: "FeatureCollection", features: poiFeatures() });
+  updatePoi3DFilters();
+}
+function initPoi3D() {
+  if (!map3d || poi3dReady) return;
+  poi3dReady = true;
+  map3d.addSource("pois", { type: "geojson", data: { type: "FeatureCollection", features: poiFeatures() } });
+  Object.keys(POI_MINZOOM).forEach(cat => {
+    map3d.addLayer({
+      id: "poi-" + cat, type: "circle", source: "pois", minzoom: POI_MINZOOM[cat],
+      filter: ["==", ["get", "cat"], cat],
+      paint: { "circle-radius": 10, "circle-color": POI_COLORS[cat], "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff", "circle-opacity": 0.95 },
+    });
+  });
+  map3d.on("click", e => {
+    if (adding) return;
+    const hits = map3d.queryRenderedFeatures(e.point, { layers: Object.keys(POI_MINZOOM).map(c => "poi-" + c).filter(id => map3d.getLayer(id)) });
+    if (!hits.length) return;
+    const p = hits[0].properties;
+    new maplibregl.Popup({ offset: 14 }).setLngLat(e.lngLat)
+      .setHTML(poiPopupHtml({ ...p, mine: p.mine === "1" })).addTo(map3d);
+  });
+  updatePoi3DFilters();
+}
+
 // ---------- Boshlash (sozlamalar tiklanadi) ----------
 if (appSettings.filter) {
   activeFilter = appSettings.filter;
@@ -1379,6 +1594,7 @@ if (appSettings.speedMode) {
 renderMarkers();
 renderList();
 loadSpeedDb();
+loadPoiDb();
 syncFromServer();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   navigator.serviceWorker.register("service-worker.js").catch(() => {});

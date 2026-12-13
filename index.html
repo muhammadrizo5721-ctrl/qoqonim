@@ -92,6 +92,22 @@
       <button class="chip" data-filter="check"><i class="dot violet"></i>Tekshiruv</button>
     </div>
 
+    <div class="poi-panel">
+      <div class="list-head">
+        <h2>Joylar</h2>
+        <span id="poiDbStatus" class="poi-status">Yuklanmoqda…</span>
+      </div>
+      <div class="filters poi-filters" id="poiFilters">
+        <button class="chip active" data-poi="school"><i class="dot" style="background:#2563eb"></i>Maktab<span id="poiCount-school"></span></button>
+        <button class="chip active" data-poi="kindergarten"><i class="dot" style="background:#ec4899"></i>Bog‘cha<span id="poiCount-kindergarten"></span></button>
+        <button class="chip active" data-poi="shop"><i class="dot" style="background:#d97706"></i>Do‘kon<span id="poiCount-shop"></span></button>
+        <button class="chip active" data-poi="restaurant"><i class="dot" style="background:#dc2626"></i>Restoran<span id="poiCount-restaurant"></span></button>
+        <button class="chip active" data-poi="usta"><i class="dot" style="background:#475569"></i>Usta<span id="poiCount-usta"></span></button>
+        <button class="chip active" data-poi="other"><i class="dot" style="background:#0d9488"></i>Boshqa<span id="poiCount-other"></span></button>
+      </div>
+      <p class="poi-note">Faqat kartani yaqinlashtirganda (15×+) ko‘rinadi. Yangi joyni “＋” bilan qo‘shing.</p>
+    </div>
+
     <div class="list-head">
       <h2 id="listTitle">Xaritadagi joylar</h2>
       <button id="locateBtn2" class="link-btn">Jonli kuzatuv</button>
@@ -194,7 +210,24 @@
     </div>
     <p id="coordsText" class="coords"></p>
 
-    <label>Tur
+    <div class="kind-row">
+      <label class="kind-card"><input type="radio" name="addKind" value="gai" checked><span>GAI xabar</span></label>
+      <label class="kind-card"><input type="radio" name="addKind" value="poi"><span>Yangi joy</span></label>
+    </div>
+
+    <div id="poiTypeWrap" class="hidden">
+      <span class="field-label">Joy turi</span>
+      <div class="type-grid" id="poiTypeGrid">
+        <label class="type-card"><input type="radio" name="poiType" value="school" checked><i class="dot" style="background:#2563eb"></i><span>Maktab</span></label>
+        <label class="type-card"><input type="radio" name="poiType" value="kindergarten"><i class="dot" style="background:#ec4899"></i><span>Bog‘cha</span></label>
+        <label class="type-card"><input type="radio" name="poiType" value="shop"><i class="dot" style="background:#d97706"></i><span>Do‘kon</span></label>
+        <label class="type-card"><input type="radio" name="poiType" value="restaurant"><i class="dot" style="background:#dc2626"></i><span>Restoran/kafe</span></label>
+        <label class="type-card"><input type="radio" name="poiType" value="usta"><i class="dot" style="background:#475569"></i><span>Usta</span></label>
+        <label class="type-card"><input type="radio" name="poiType" value="other"><i class="dot" style="background:#0d9488"></i><span>Boshqa joy</span></label>
+      </div>
+    </div>
+
+    <label id="gaiTypeLabel">Tur
       <div class="type-grid" id="typeGrid">
         <label class="type-card"><input type="radio" name="type" value="post" checked><i class="dot blue"></i><span>GAI post</span></label>
         <label class="type-card"><input type="radio" name="type" value="patrol"><i class="dot amber"></i><span>Patrul</span></label>
@@ -225,6 +258,6 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="data.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
