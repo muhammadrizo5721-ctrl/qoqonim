@@ -272,7 +272,11 @@ button,input,textarea{font:inherit}
 
 /* HUD rejim (ContraCam uslubida, oyna proyeksiyasi uchun ko'zgu) */
 .hud-mode{position:absolute;inset:0;z-index:1900;background:radial-gradient(ellipse at center,#0a1626 0%,#04070d 75%);display:flex;align-items:center;justify-content:center}
-.hud-flip{transform:scaleX(-1);text-align:center;color:#d1fae5;width:min(94%,560px)}
+.hud-flip{text-align:center;color:#d1fae5;width:min(94%,560px)}
+.hud-mode.mirrored .hud-flip{transform:scaleX(-1)}
+.hud-mirror-btn{position:absolute;top:14px;left:14px;width:44px;height:44px;border-radius:50%;background:#ffffff1f;color:#fff;border:0;display:grid;place-items:center;cursor:pointer;z-index:2}
+.hud-mirror-btn svg{width:22px;height:22px}
+.hud-mode.mirrored .hud-mirror-btn{background:#f59e0b;color:#451a03}
 .hud-road{font-size:19px;color:#93c5fd;letter-spacing:.1em;text-transform:uppercase;min-height:24px}
 .hud-main{display:flex;align-items:center;justify-content:center;gap:26px;margin:12px 0 6px}
 .hud-speed{font-size:clamp(96px,24vw,152px);line-height:.95;font-weight:800;color:#4ade80;text-shadow:0 0 34px rgba(34,197,94,.55)}

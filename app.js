@@ -870,6 +870,11 @@ document.getElementById("hudBtn").addEventListener("click", () => {
   }
 });
 document.getElementById("hudClose").addEventListener("click", () => document.getElementById("hudBtn").click());
+document.getElementById("hudMirrorBtn").addEventListener("click", () => {
+  const m = document.getElementById("hudMode");
+  m.classList.toggle("mirrored");
+  saveSettings({ hudMirror: m.classList.contains("mirrored") });
+});
 function updateSpeedo() {
   const el = document.getElementById("speedo");
   if (!el) return;
@@ -1895,6 +1900,7 @@ syncFromServer();
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   navigator.serviceWorker.register("service-worker.js").catch(() => {});
 }
+if (appSettings.hudMirror) document.getElementById("hudMode").classList.add("mirrored");
 if (appSettings.antiRadar) {
   const tgl = document.getElementById("antiRadarToggle");
   tgl.checked = true;
