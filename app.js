@@ -630,7 +630,8 @@ const SPEED_CENTRE = { lat: 40.5286, lng: 70.9428 };
 const SPEED_X = 111320 * Math.cos(SPEED_CENTRE.lat * Math.PI / 180), SPEED_Y = 110540;
 let speedSegments = null, speedPlaces = [];
 let lastFix = null, smoothedSpeedKmh = null;
-let dispPos = null, animFrom = null, animTo = null, animStart = 0, animDur = 1000, gpsRafId = null, smoothHeading = 0, lastAccColor = "";
+let gpsBest = null; // oxirgi ishonchli (aniqlik <=15m) fix
+let dispPos = null, animFrom = null, animTo = null, animStart = 0, animDur = 1000, gpsRafId = null, smoothHeading = 0, lastAccColor = "", gpsRefreshTimer = null;
 let heading3dMode = false, hudOn = false;
 let antiBeepedKeys = new Set();
 let audioCtx = null;
@@ -683,6 +684,19 @@ function onPosition(pos) {
   const c = pos.coords;
   let heading = (typeof c.heading === "number" && !Number.isNaN(c.heading)) ? c.heading : null;
   if (heading === null && myPos && haversineM(myPos, c) > 12) heading = bearingDeg(myPos, c);
+  // Ishonchsiz fix filtri: aniq fix (<=15m) bo'lgan joydan 60m+ uzoqdagi zaif fix (network/Wi-Fi) markerni sakratmaydi
+  const accNow = c.accuracy || 999;
+  if (gpsBest) {
+    const dBest = haversineM(gpsBest, { lat: c.latitude, lng: c.longitude });
+    if (accNow > 15 && dBest > 60) {
+      const gd = document.getElementById("gpsDetail");
+      if (gd) { gd.textContent = `Signal zaif (aniqlik ~${Math.round(accNow)} m) — ishonchsiz nuqta tashlab yuborildi`; gd.classList.remove("hidden"); }
+      return;
+    }
+    if (accNow <= 15) gpsBest = { lat: c.latitude, lng: c.longitude };
+  } else if (accNow <= 15) {
+    gpsBest = { lat: c.latitude, lng: c.longitude };
+  }
   // Tezlik: GPS speed bo'lmasa, ketma-ket nuqtalardan hisoblab chiqamiz
   const nowTs = Date.now();
   if (lastFix) {
@@ -696,7 +710,9 @@ function onPosition(pos) {
   const prevFixTs = lastFix?.time || null;
   lastFix = { lat: c.latitude, lng: c.longitude, time: nowTs };
   const speedKmh = (typeof c.speed === "number" && c.speed >= 0) ? c.speed * 3.6 : smoothedSpeedKmh;
-  myPos = { lat: c.latitude, lng: c.longitude, heading: heading ?? myPos?.heading ?? null, accuracy: c.accuracy, speed: c.speed, speedKmh };
+  // Turgan holda kompas headingi bema'ni sakraydi — harakat yo'qligida headingni yashiramiz
+  if (heading != null && (speedKmh || 0) < 1 && myPos && haversineM(myPos, c) <= 25) heading = null;
+  myPos = { lat: c.latitude, lng: c.longitude, heading, accuracy: c.accuracy, speed: c.speed, speedKmh };
   animFrom = dispPos ? { ...dispPos } : { lat: myPos.lat, lng: myPos.lng, heading: myPos.heading, accuracy: myPos.accuracy };
   animTo = { ...myPos };
   animStart = performance.now();
@@ -796,6 +812,16 @@ function startGpsAnimation() {
     }
   };
   gpsRafId = requestAnimationFrame(step);
+}
+function startGpsRefresh() {
+  if (gpsRefreshTimer) return;
+  gpsRefreshTimer = setInterval(() => {
+    if (!tracking || !navigator.geolocation) return;
+    try { navigator.geolocation.getCurrentPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }); } catch (_) {}
+  }, 15000);
+}
+function stopGpsRefresh() {
+  if (gpsRefreshTimer) { clearInterval(gpsRefreshTimer); gpsRefreshTimer = null; }
 }
 function stopGpsAnimation() {
   if (gpsRafId) { cancelAnimationFrame(gpsRafId); gpsRafId = null; }
@@ -1080,13 +1106,13 @@ function setTrackingUi() {
 
 function toggleTracking() {
   if (tracking) {
-    navigator.geolocation.clearWatch(watchId); watchId = null; tracking = false; stopGpsAnimation();
+    navigator.geolocation.clearWatch(watchId); watchId = null; tracking = false; stopGpsAnimation(); stopGpsRefresh();
     setTrackingUi(); toast("Jonli kuzatuv to‘xtatildi. Oxirgi joyingiz xaritada qoldi.");
     return;
   }
   if (!navigator.geolocation) return toast("Gejoylashuv bu brauzerda mavjud emas.");
   if (!window.isSecureContext) return toast("Jonli joylashuv faqat localhost yoki HTTPSda ishlaydi. Saytni http://localhost:8000 orqali oching.");
-  tracking = true; setTrackingUi(); startGpsAnimation();
+  tracking = true; setTrackingUi(); startGpsAnimation(); startGpsRefresh();
   toast("Jonli kuzatuv yoqildi — joylashuvingiz jonli ko‘rsatiladi.");
   watchId = navigator.geolocation.watchPosition(onPosition, () => {
     toast("Joylashuv aniqlanmadi: brauzerda ruxsat bering va GPSni yoqing.");
