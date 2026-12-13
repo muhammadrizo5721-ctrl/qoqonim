@@ -126,55 +126,78 @@ const markerLayer = (L.markerClusterGroup
 let markersById = {};
 
 const GLYPHS = {
-  // GAI post: oltin hoshiyali ko'k qalqon, yulduz va kamar
+  // GAI post: oltin qalqon, yulduz, "GAI" lentasi, rivetlar
   post: `
-    <path d="M22 7.5 L31.5 10.8 V18 C31.5 24.6 27.8 28.8 22 31 C16.2 28.8 12.5 24.6 12.5 18 V10.8 Z" fill="#1d4ed8" stroke="#f59e0b" stroke-width="1.8"/>
-    <path d="M22 10.2 L29 12.6 V18 C29 23 26.2 26.2 22 28.2 C17.8 26.2 15 23 15 18 V12.6 Z" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1"/>
-    <polygon points="22,14.6 23.2,17.1 25.9,17.5 23.9,19.4 24.4,22.1 22,20.7 19.6,22.1 20.1,19.4 18.1,17.5 20.8,17.1" fill="#fde68a"/>
-    <path d="M16.5 24.6 Q22 27.2 27.5 24.6" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round"/>`,
-  // Patrul mashinasi: old ko'rinish, qizil-ko'k miltillovchi chiroq bar, faralar, g'ildiraklar
+    <path d="M22 7 L32 10.6 V18.2 C32 25.2 28 29.6 22 31.8 C16 29.6 12 25.2 12 18.2 V10.6 Z" fill="#1d4ed8" stroke="#f59e0b" stroke-width="2"/>
+    <path d="M22 10.4 L29.4 13 V18.2 C29.4 23 26.8 26.4 22 28.4 C17.2 26.4 14.6 23 14.6 18.2 V13 Z" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="1"/>
+    <polygon points="22,14.2 23.4,16.9 26.4,17.3 24.2,19.3 24.7,22.3 22,20.8 19.3,22.3 19.8,19.3 17.6,17.3 20.6,16.9" fill="#fde68a"/>
+    <rect x="16.4" y="23.6" width="11.2" height="4.4" rx="2.2" fill="#fbbf24"/>
+    <text x="22" y="27.1" text-anchor="middle" font-family="Arial, sans-serif" font-size="4.4" font-weight="700" fill="#451a03" letter-spacing="0.6">GAI</text>
+    <circle cx="15.2" cy="12.2" r="0.9" fill="#fde68a"/><circle cx="28.8" cy="12.2" r="0.9" fill="#fde68a"/>`,
+  // Patrul mashinasi: old ko'rinish, miltillovchi chiroq nuri, faralar, g'ildirak disklari
   patrol: `
-    <rect x="7" y="25.5" width="4.5" height="5.5" rx="1.6" fill="#111827"/>
-    <rect x="32.5" y="25.5" width="4.5" height="5.5" rx="1.6" fill="#111827"/>
-    <path d="M11 21 L14.6 13.4 Q15.4 11.8 17.2 11.8 H26.8 Q28.6 11.8 29.4 13.4 L33 21 Z" fill="#0f2a52"/>
-    <path d="M13.6 19.8 L16.2 14.2 H27.8 L30.4 19.8 Z" fill="#7dd3fc"/>
-    <path d="M22 14.2 V19.8" stroke="#0f2a52" stroke-width="1.4"/>
-    <rect x="16.2" y="9.2" width="11.6" height="3.6" rx="1.8" fill="#111827"/>
-    <rect x="16.9" y="9.9" width="4.9" height="2.2" rx="1.1" fill="#ef4444"/>
-    <rect x="22.2" y="9.9" width="4.9" height="2.2" rx="1.1" fill="#3b82f6"/>
-    <rect x="5.5" y="20.5" width="33" height="9.5" rx="3" fill="#f8fafc" stroke="#334155" stroke-width="1"/>
-    <path d="M5.5 24.5 H38.5" stroke="#cbd5e1" stroke-width="1"/>
-    <circle cx="10.2" cy="26.6" r="1.8" fill="#fde68a" stroke="#b45309" stroke-width=".6"/>
-    <circle cx="33.8" cy="26.6" r="1.8" fill="#fde68a" stroke="#b45309" stroke-width=".6"/>
-    <rect x="18.8" y="26" width="6.4" height="2.4" rx="1.1" fill="#334155"/>
-    <rect x="20.3" y="28.6" width="3.4" height="1.7" rx=".6" fill="#ffffff" stroke="#94a3b8" stroke-width=".5"/>`,
-  // Radar/kamera: korpus, linza, quyosh soyaboni, to'lqinlar
+    <circle cx="18.5" cy="10.5" r="4.5" fill="#ef4444" opacity=".35"/>
+    <circle cx="25.5" cy="10.5" r="4.5" fill="#3b82f6" opacity=".35"/>
+    <rect x="6.5" y="25" width="5" height="6.5" rx="1.8" fill="#111827"/>
+    <rect x="32.5" y="25" width="5" height="6.5" rx="1.8" fill="#111827"/>
+    <circle cx="9" cy="28.3" r="1.7" fill="#9ca3af"/><circle cx="9" cy="28.3" r=".8" fill="#374151"/>
+    <circle cx="35" cy="28.3" r="1.7" fill="#9ca3af"/><circle cx="35" cy="28.3" r=".8" fill="#374151"/>
+    <path d="M10.5 21 L14.2 12.8 Q15 11 17 11 H27 Q29 11 29.8 12.8 L33.5 21 Z" fill="#0f2a52"/>
+    <path d="M13 19.8 L15.8 14 H28.2 L31 19.8 Z" fill="#7dd3fc"/>
+    <path d="M22 14 V19.8" stroke="#0f2a52" stroke-width="1.6"/>
+    <path d="M24.8 19.4 L27.2 16.2" stroke="#0f2a52" stroke-width=".9" stroke-linecap="round"/>
+    <rect x="9.6" y="16.4" width="2.4" height="3" rx="1" fill="#0f2a52"/>
+    <rect x="32" y="16.4" width="2.4" height="3" rx="1" fill="#0f2a52"/>
+    <rect x="15.8" y="8.6" width="12.4" height="3.8" rx="1.9" fill="#111827"/>
+    <rect x="16.5" y="9.3" width="5.2" height="2.4" rx="1.2" fill="#ef4444"/>
+    <rect x="22.3" y="9.3" width="5.2" height="2.4" rx="1.2" fill="#3b82f6"/>
+    <rect x="4.8" y="20.5" width="34.4" height="10" rx="3.2" fill="#f8fafc" stroke="#334155" stroke-width="1"/>
+    <path d="M4.8 24.8 H39.2" stroke="#2563eb" stroke-width="1.6"/>
+    <circle cx="9.8" cy="26.9" r="2" fill="#fde68a" stroke="#b45309" stroke-width=".6"/><circle cx="9.8" cy="26.9" r=".9" fill="#fff7ed"/>
+    <circle cx="34.2" cy="26.9" r="2" fill="#fde68a" stroke="#b45309" stroke-width=".6"/><circle cx="34.2" cy="26.9" r=".9" fill="#fff7ed"/>
+    <rect x="18.8" y="25.9" width="6.4" height="2.6" rx="1.2" fill="#334155"/>
+    <rect x="20.2" y="28.9" width="3.6" height="1.9" rx=".5" fill="#ffffff" stroke="#94a3b8" stroke-width=".5"/>
+    <rect x="5.5" y="29.9" width="33" height="1.8" rx=".9" fill="#cbd5e1"/>`,
+  // Radar/kamera: katta korpus, linza akslari, sensor, LED, to'lqinlar
   radar: `
-    <rect x="20.9" y="23" width="2.4" height="8.5" fill="#64748b"/>
-    <path d="M9.5 13.5 L13.8 9.8 H26.6 L31 13.5 Z" fill="#94a3b8"/>
-    <rect x="11" y="13" width="19" height="11.5" rx="2.4" fill="#e2e8f0" stroke="#334155" stroke-width="1"/>
-    <circle cx="18" cy="18.8" r="4.7" fill="#0f172a"/>
-    <circle cx="18" cy="18.8" r="3.1" fill="#1e3a8a"/>
-    <circle cx="18" cy="18.8" r="1.7" fill="#38bdf8"/>
-    <circle cx="16.7" cy="17.4" r=".9" fill="#ffffff" opacity=".9"/>
-    <rect x="24.6" y="15.6" width="3.6" height="3.2" rx=".9" fill="#f59e0b" stroke="#92400e" stroke-width=".6"/>
-    <circle cx="27.6" cy="22.4" r="1.1" fill="#ef4444"/>
-    <path d="M33 14.5 Q36.4 18.8 33 23.1" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-    <path d="M35.6 11.8 Q40.4 18.8 35.6 25.7" fill="none" stroke="#ffffff" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>`,
-  // Tekshiruv: jodugar tayoqchali yo'l patruli xodimi (kaska, hi-vis jilet)
+    <rect x="17.5" y="31" width="9" height="2" rx="1" fill="#475569"/>
+    <rect x="20.6" y="22" width="2.8" height="10" fill="#64748b"/>
+    <path d="M8.5 13.8 L13.2 9.6 H27.4 L32 13.8 Z" fill="#94a3b8"/>
+    <rect x="9.8" y="13" width="21.5" height="12.5" rx="2.8" fill="#e2e8f0" stroke="#334155" stroke-width="1.1"/>
+    <rect x="11" y="14.2" width="19" height="1.6" rx=".8" fill="#ffffff" opacity=".7"/>
+    <circle cx="17.5" cy="19.3" r="5.4" fill="#0f172a"/>
+    <circle cx="17.5" cy="19.3" r="4.1" fill="#1e3a8a"/>
+    <circle cx="17.5" cy="19.3" r="2.6" fill="#0284c7"/>
+    <circle cx="17.5" cy="19.3" r="1.4" fill="#7dd3fc"/>
+    <circle cx="15.8" cy="17.4" r="1.1" fill="#ffffff" opacity=".95"/>
+    <circle cx="19.4" cy="20.9" r=".6" fill="#ffffff" opacity=".7"/>
+    <rect x="24.8" y="16" width="3.8" height="3.4" rx="1" fill="#f59e0b" stroke="#92400e" stroke-width=".6"/>
+    <rect x="24.5" y="21.6" width="4" height=".9" rx=".45" fill="#94a3b8"/>
+    <circle cx="29.4" cy="23.1" r="1.2" fill="#ef4444"/>
+    <path d="M34 13.5 Q38 19.3 34 25.1" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M36.8 10.8 Q42 19.3 36.8 27.8" fill="none" stroke="#ffffff" stroke-opacity=".75" stroke-width="2.4" stroke-linecap="round"/>`,
+  // Tekshiruv: jodugar tayoqchali xodim — kaska, pogonlar, hi-vis jilet, yuz
   check: `
-    <path d="M27.8 19.8 L32.6 14.6 L34.3 16.2 L29.4 21.6 Z" fill="#1d4ed8"/>
-    <polygon points="33.2,16.6 39.4,9.9 41.1,11.5 34.9,18.2" fill="#f8fafc" stroke="#64748b" stroke-width=".5"/>
-    <polygon points="35.6,14.1 37.3,12.3 38.7,13.6 37,15.4" fill="#ef4444"/>
-    <polygon points="32.9,17 34.6,15.2 36,16.5 34.3,18.3" fill="#ef4444" opacity="0"/>
-    <circle cx="22" cy="13.8" r="4.7" fill="#f2c79b" stroke="#b07a45" stroke-width=".6"/>
-    <path d="M17.1 13 Q22 8.1 26.9 13 L26.9 14.6 H17.1 Z" fill="#0f2a52"/>
-    <circle cx="22" cy="11.7" r="1.15" fill="#fbbf24"/>
-    <path d="M16.9 14.6 H27.1 L28.6 16.4 H18.4 Z" fill="#0b1e3a"/>
-    <path d="M16.3 20.2 L13.2 25.8 L15.1 27.1 L17.8 22.2 Z" fill="#1d4ed8"/>
-    <path d="M15.2 30.2 L16.6 19.6 Q22 17.4 27.4 19.6 L28.8 30.2 Z" fill="#a3e635" stroke="#3f6212" stroke-width=".7"/>
-    <path d="M16.1 23.4 H27.9" stroke="#f8fafc" stroke-width="1.7"/>
-    <path d="M22 19.4 V30.2" stroke="#3f6212" stroke-width=".9"/>`,
+    <polygon points="34,17.5 40.5,9.5 42.3,11.2 35.8,19.1" fill="#f8fafc" stroke="#64748b" stroke-width=".6"/>
+    <polygon points="36.2,15.2 37.9,13.4 39.2,14.7 37.5,16.5" fill="#ef4444"/>
+    <polygon points="38,13.1 39.7,11.3 41,12.6 39.3,14.4" fill="#ef4444"/>
+    <path d="M27.6 20 L33 13.8 L35 15.6 L29.9 22.4 Z" fill="#1d4ed8"/>
+    <circle cx="34.2" cy="15" r="1.9" fill="#f2c79b" stroke="#b07a45" stroke-width=".5"/>
+    <path d="M16.4 20.4 L12.8 26.6 L15 28.2 L18 22.4 Z" fill="#1d4ed8"/>
+    <circle cx="22" cy="13.6" r="5.3" fill="#f2c79b" stroke="#b07a45" stroke-width=".6"/>
+    <circle cx="20.4" cy="14.2" r=".5" fill="#1f2937"/>
+    <circle cx="23.6" cy="14.2" r=".5" fill="#1f2937"/>
+    <path d="M20.8 16.2 Q22 17.2 23.2 16.2" fill="none" stroke="#92400e" stroke-width=".7" stroke-linecap="round"/>
+    <path d="M16.6 12.8 Q22 7.6 27.4 12.8 L27.4 14.6 H16.6 Z" fill="#0f2a52"/>
+    <circle cx="22" cy="11.4" r="1.25" fill="#fbbf24" stroke="#92400e" stroke-width=".4"/>
+    <path d="M16.4 15.8 H27.6 L29.2 17.6 H18 Z" fill="#0b1e3a"/>
+    <path d="M16.8 19.2 L19.8 18.4 L20.2 20 L17.2 20.8 Z" fill="#f59e0b" stroke="#92400e" stroke-width=".4"/>
+    <path d="M27.2 19.2 L24.2 18.4 L23.8 20 L26.8 20.8 Z" fill="#f59e0b" stroke="#92400e" stroke-width=".4"/>
+    <path d="M15 30.5 L16.4 19.8 Q22 17.8 27.6 19.8 L29 30.5 Z" fill="#a3e635" stroke="#3f6212" stroke-width=".8"/>
+    <path d="M20 18.6 H24 L22 21 Z" fill="#1d4ed8"/>
+    <path d="M16.1 23.4 H27.9" stroke="#f8fafc" stroke-width="2"/>
+    <path d="M15.8 27.2 H28.2" stroke="#f8fafc" stroke-width="2"/>
+    <path d="M22 20.8 V30.5" stroke="#3f6212" stroke-width=".9"/>`,
 };
 const PIN_COLORS = {
   post: ["#60a5fa", "#1e3a8a"],
@@ -189,11 +212,12 @@ function pinSVG(type) {
     <defs>
       <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient>
       <radialGradient id="${sid}" cx="0.35" cy="0.22" r="0.85"><stop offset="0" stop-color="#ffffff" stop-opacity=".5"/><stop offset=".55" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+      <filter id="sh-${type}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="1" stdDeviation="0.8" flood-opacity="0.35"/></filter>
     </defs>
     <path d="M22 2C11 2 4 10 4 19.5 4 32 22 51 22 51S40 32 40 19.5C40 10 33 2 22 2Z" fill="url(#${gid})" stroke="#ffffff" stroke-width="2"/>
     <path d="M22 2C11 2 4 10 4 19.5 4 32 22 51 22 51S40 32 40 19.5C40 10 33 2 22 2Z" fill="url(#${sid})"/>
     <circle cx="22" cy="19" r="13" fill="#ffffff" fill-opacity=".96" stroke="#00000022" stroke-width="1"/>
-    ${GLYPHS[type] || GLYPHS.post}
+    <g filter="url(#sh-${type})">${GLYPHS[type] || GLYPHS.post}</g>
   </svg>`;
 }
 
@@ -1412,14 +1436,90 @@ document.getElementById("shareBtn").addEventListener("click", async () => {
 const POI_LABELS = { school: "Maktab", kindergarten: "Bog‘cha", shop: "Do‘kon", restaurant: "Restoran/kafe", usta: "Usta", other: "Boshqa joy" };
 const POI_COLORS = { school: "#2563eb", kindergarten: "#ec4899", shop: "#d97706", restaurant: "#dc2626", usta: "#475569", other: "#0d9488" };
 const POI_MINZOOM = { school: 15, kindergarten: 16, shop: 17, restaurant: 16, usta: 16, other: 16 };
-const POI_ICONS = {
-  school: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5C6.5 4 9.5 4.2 12 6c2.5-1.8 5.5-2 8-.5v12.8c-2.5-1.5-5.5-1.3-8 .5-2.5-1.8-5.5-2-8-.5Z"/><path d="M12 6v12.3"/></svg>',
-  kindergarten: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="7" height="7" rx="1"/><rect x="13" y="11" width="7" height="7" rx="1"/><rect x="8.5" y="4" width="7" height="7" rx="1"/></svg>',
-  shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5.5 8h13l-1.2 12.5H6.7Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
-  restaurant: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18.5h16"/><path d="M5.5 18.5a6.5 6.5 0 0 1 13 0"/><path d="M12 11.8v-1.6"/><circle cx="12" cy="8.2" r="1.1"/><path d="M3 21h18"/></svg>',
-  usta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
-  other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6.5-5.6-6.5-10.3a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10.3" r="2.4"/></svg>',
+const POI_GLYPHS = {
+  // Maktab: bayroq (ko'k-oq-yashil), pediment, soat, ustunlar
+  school: `
+    <path d="M12 2.5 V6" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+    <rect x="12" y="2.5" width="5" height="1.1" fill="#0099b5"/>
+    <rect x="12" y="3.6" width="5" height="1.1" fill="#ffffff"/>
+    <rect x="12" y="4.7" width="5" height="1.1" fill="#1eb53a"/>
+    <polygon points="3.5,10.5 12,5.6 20.5,10.5" fill="#ffffff"/>
+    <rect x="4.5" y="10.3" width="15" height="1.6" fill="#ffffff"/>
+    <rect x="6" y="11.9" width="12" height="7" fill="#ffffff"/>
+    <circle cx="12" cy="13.8" r="1.7" fill="#2563eb"/><circle cx="12" cy="13.8" r=".7" fill="#ffffff"/>
+    <path d="M8.3 19 V15.4 M12 19 V15.4 M15.7 19 V15.4" stroke="#2563eb" stroke-width="1.1"/>
+    <rect x="3.5" y="19" width="17" height="1.5" rx=".7" fill="#ffffff"/>`,
+  // Bog'cha: ayiqcha
+  kindergarten: `
+    <circle cx="8.6" cy="7" r="2" fill="#92400e"/>
+    <circle cx="15.4" cy="7" r="2" fill="#92400e"/>
+    <circle cx="8.6" cy="7" r=".9" fill="#fde68a"/>
+    <circle cx="15.4" cy="7" r=".9" fill="#fde68a"/>
+    <ellipse cx="10" cy="15" rx="2.2" ry="3.4" fill="#92400e" transform="rotate(24 10 15)"/>
+    <ellipse cx="14" cy="15" rx="2.2" ry="3.4" fill="#92400e" transform="rotate(-24 14 15)"/>
+    <ellipse cx="12" cy="16.5" rx="4.4" ry="4.2" fill="#b45309"/>
+    <ellipse cx="12" cy="17" rx="2.4" ry="2.6" fill="#fde68a"/>
+    <circle cx="12" cy="10.5" r="3.9" fill="#b45309"/>
+    <ellipse cx="12" cy="11.8" rx="1.9" ry="1.4" fill="#fde68a"/>
+    <ellipse cx="12" cy="11.2" rx=".8" ry=".6" fill="#451a03"/>
+    <circle cx="10.6" cy="9.8" r=".5" fill="#451a03"/>
+    <circle cx="13.4" cy="9.8" r=".5" fill="#451a03"/>
+    <ellipse cx="8.6" cy="20.3" rx="2" ry="1.1" fill="#92400e"/>
+    <ellipse cx="15.4" cy="20.3" rx="2" ry="1.1" fill="#92400e"/>`,
+  // Do'kon: chiziqli ayvoncha, yozuv taxtasi, deraza, eshik
+  shop: `
+    <polygon points="3.5,10.5 6,5 9.2,5 8.2,10.5" fill="#ffffff"/>
+    <polygon points="8.2,10.5 9.2,5 12,5 11.8,10.5" fill="#ef4444"/>
+    <polygon points="11.8,10.5 12,5 14.8,5 15.8,10.5" fill="#ffffff"/>
+    <polygon points="15.8,10.5 14.8,5 18,5 20.5,10.5" fill="#ef4444"/>
+    <circle cx="5.6" cy="10.6" r="1.35" fill="#ffffff"/><circle cx="9" cy="10.6" r="1.35" fill="#ef4444"/>
+    <circle cx="12.4" cy="10.6" r="1.35" fill="#ffffff"/><circle cx="15.8" cy="10.6" r="1.35" fill="#ef4444"/>
+    <circle cx="19.2" cy="10.6" r="1.35" fill="#ffffff"/>
+    <rect x="5.5" y="11.2" width="13" height="8.3" fill="#ffffff"/>
+    <rect x="7" y="13.2" width="4.4" height="3.4" fill="#38bdf8"/>
+    <rect x="12.8" y="13.2" width="3.2" height="6.3" fill="#b45309"/>
+    <circle cx="15.2" cy="16.4" r=".55" fill="#fde68a"/>`,
+  // Restoran: bug'li klosh (qopqoq) va tarelka
+  restaurant: `
+    <path d="M9 7.2c-1.2-1.1.8-1.9 0-3.2" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M13.2 7.2c-1.2-1.1.8-1.9 0-3.2" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M5 17.5a7 7 0 0 1 14 0Z" fill="#ffffff"/>
+    <circle cx="12" cy="9.3" r="1.3" fill="#ffffff"/>
+    <rect x="3" y="18.3" width="18" height="1.7" rx=".85" fill="#ffffff"/>
+    <path d="M6 21.2h12" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>`,
+  // Usta: katta kalit va gayka
+  usta: `
+    <path d="M15.5 4.2a5.2 5.2 0 0 0-6.9 6.9L3 16.7a2.3 2.3 0 0 0 3.3 3.3l5.6-5.6a5.2 5.2 0 0 0 6.9-6.9l-3.2 3.2-2.8-.8-.8-2.8Z" fill="#ffffff"/>
+    <polygon points="17.8,16.2 20.4,17.4 19.8,20.2 17,20.2 16.4,17.4" fill="#ffffff"/>
+    <circle cx="18.1" cy="18.2" r="1.1" fill="#475569"/>`,
+  // Boshqa: joylashuv belgisi
+  other: '<path d="M12 21s-6.5-5.6-6.5-10.3a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z" fill="#ffffff"/><circle cx="12" cy="10.3" r="2.4" fill="#0d9488"/>',
 };
+function poiOtherIcon(sub) {
+  const s2 = (sub || "").toLowerCase();
+  if (s2.includes("pharmacy") || s2.includes("chemist") || s2.includes("clinic") || s2.includes("hospital") || s2.includes("doctor") || s2.includes("dentist")) {
+    if (s2.includes("pharmacy") || s2.includes("chemist"))
+      return '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6Z" fill="#ffffff"/>';
+    return '<rect x="5" y="5" width="14" height="15" rx="1.5" fill="#ffffff"/><rect x="4" y="3.2" width="16" height="2.2" rx="1" fill="#ffffff"/><path d="M11 9h2v2h2v2h-2v2h-2v-2H9v-2h2Z" fill="#dc2626"/><rect x="7" y="16.8" width="2.2" height="3.2" fill="#0d9488"/><rect x="14.8" y="16.8" width="2.2" height="3.2" fill="#0d9488"/>';
+  }
+  if (s2.includes("fuel"))
+    return '<rect x="6.5" y="4" width="9.5" height="16" rx="1.5" fill="#ffffff"/><rect x="8.5" y="6.5" width="5.5" height="3.4" rx=".8" fill="#0d9488"/><path d="M16 8.5l3.6 2.8v5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><rect x="18.4" y="9" width="2" height="4.4" rx="1" transform="rotate(24 19.4 11.2)" fill="#ffffff"/><rect x="5.5" y="20" width="11.5" height="1.6" rx=".8" fill="#ffffff"/>';
+  if (s2.includes("worship"))
+    return '<circle cx="12" cy="6.6" r="1.1" fill="#ffffff"/><path d="M12 3.4v3" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/><path d="M7.5 16.5a4.5 4.5 0 0 1 9 0Z" fill="#ffffff"/><rect x="4.2" y="9" width="1.9" height="10.5" fill="#ffffff"/><polygon points="3.9,9 5.15,5.8 6.4,9" fill="#ffffff"/><rect x="17.9" y="9" width="1.9" height="10.5" fill="#ffffff"/><polygon points="17.6,9 18.85,5.8 20.1,9" fill="#ffffff"/><rect x="5" y="16.5" width="14" height="3" fill="#ffffff"/><rect x="10.8" y="15.6" width="2.4" height="3.9" rx="1.2" fill="#0d9488"/>';
+  if (s2.includes("bank") || s2.includes("atm") || s2.includes("bureau"))
+    return '<polygon points="4,9.5 12,4.5 20,9.5" fill="#ffffff"/><rect x="4.5" y="9.5" width="15" height="1.5" fill="#ffffff"/><rect x="5.6" y="11.6" width="1.5" height="6" fill="#ffffff"/><rect x="8.6" y="11.6" width="1.5" height="6" fill="#ffffff"/><rect x="13.9" y="11.6" width="1.5" height="6" fill="#ffffff"/><rect x="16.9" y="11.6" width="1.5" height="6" fill="#ffffff"/><rect x="4" y="18.6" width="16" height="1.6" fill="#ffffff"/><circle cx="12" cy="14.2" r="1.6" fill="#fbbf24"/>';
+  if (s2.includes("market"))
+    return '<polygon points="4,12 12,6 20,12" fill="#ffffff"/><polygon points="8,12 10,7.8 13,7.8 13.6,12" fill="#0d9488"/><polygon points="15.4,12 14,7.8 16.4,7.8 18.6,12" fill="#0d9488"/><circle cx="6" cy="12.4" r="1.3" fill="#ffffff"/><circle cx="9.4" cy="12.4" r="1.3" fill="#0d9488"/><circle cx="12.8" cy="12.4" r="1.3" fill="#ffffff"/><circle cx="16.2" cy="12.4" r="1.3" fill="#0d9488"/><circle cx="19.4" cy="12.4" r="1.3" fill="#ffffff"/><rect x="6.5" y="13.6" width="11" height="6" fill="#ffffff"/><circle cx="9.4" cy="16.4" r="1.5" fill="#f59e0b"/><circle cx="13" cy="16.4" r="1.5" fill="#dc2626"/><circle cx="16.2" cy="16.4" r="1.5" fill="#2563eb"/>';
+  return POI_GLYPHS.other;
+}
+function poiIconSVG(p) {
+  const inner = p.cat === "other" ? poiOtherIcon(p.sub) : (POI_GLYPHS[p.cat] || POI_GLYPHS.other);
+  return `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+}
+function poiBadgeSVG(cat) {
+  const inner = POI_GLYPHS[cat] || POI_GLYPHS.other;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="${POI_COLORS[cat] || "#475569"}" stroke="#ffffff" stroke-width="3"/><g transform="translate(12,12)">${inner}</g></svg>`;
+}
 let poiStatic = [], serverPois = [], userPois = [];
 let poiEnabled = new Set(Object.keys(POI_LABELS));
 try { userPois = JSON.parse(localStorage.getItem("qoqonim_user_pois_v1") || "[]"); } catch (_) {}
@@ -1429,8 +1529,8 @@ const poiLayer = L.layerGroup().addTo(map);
 function allPois() {
   return [...poiStatic, ...serverPois, ...userPois.filter(u => !serverPois.some(s => s.clientId === u.id))];
 }
-function poiIcon(cat) {
-  return L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14], html: `<div class="poi-badge poi-${cat}">${POI_ICONS[cat] || POI_ICONS.other}</div>` });
+function poiIcon(p) {
+  return L.divIcon({ className: "", iconSize: [34, 34], iconAnchor: [17, 17], html: `<div class="poi-badge poi-${p.cat}">${poiIconSVG(p)}</div>` });
 }
 function poiPopupHtml(p) {
   const lines = [];
@@ -1460,7 +1560,7 @@ function renderPois() {
     cand = cand.slice(0, 450);
   }
   cand.forEach(p => {
-    L.marker([p.lat, p.lng], { icon: poiIcon(p.cat), keyboard: false }).bindPopup(poiPopupHtml(p)).addTo(poiLayer);
+    L.marker([p.lat, p.lng], { icon: poiIcon(p), keyboard: false }).bindPopup(poiPopupHtml(p)).addTo(poiLayer);
   });
 }
 let poiRenderTimer = null;
@@ -1554,17 +1654,40 @@ function refreshPoi3D() {
   if (src) src.setData({ type: "FeatureCollection", features: poiFeatures() });
   updatePoi3DFilters();
 }
-function initPoi3D() {
+async function initPoi3D() {
   if (!map3d || poi3dReady) return;
   poi3dReady = true;
   map3d.addSource("pois", { type: "geojson", data: { type: "FeatureCollection", features: poiFeatures() } });
-  Object.keys(POI_MINZOOM).forEach(cat => {
-    map3d.addLayer({
-      id: "poi-" + cat, type: "circle", source: "pois", minzoom: POI_MINZOOM[cat],
-      filter: ["==", ["get", "cat"], cat],
-      paint: { "circle-radius": 10, "circle-color": POI_COLORS[cat], "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff", "circle-opacity": 0.95 },
-    });
-  });
+  for (const cat of Object.keys(POI_MINZOOM)) {
+    let added = false;
+    try {
+      const svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(poiBadgeSVG(cat));
+      const svgImg = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = svgUrl;
+      });
+      const cnv = document.createElement("canvas");
+      cnv.width = cnv.height = 48;
+      cnv.getContext("2d").drawImage(svgImg, 0, 0, 48, 48);
+      const idata = cnv.getContext("2d").getImageData(0, 0, 48, 48);
+      if (!map3d.hasImage("poi-icon-" + cat)) map3d.addImage("poi-icon-" + cat, { width: 48, height: 48, data: new Uint8ClampedArray(idata.data) });
+      map3d.addLayer({
+        id: "poi-" + cat, type: "symbol", source: "pois", minzoom: POI_MINZOOM[cat],
+        filter: ["==", ["get", "cat"], cat],
+        layout: { "icon-image": "poi-icon-" + cat, "icon-size": 0.72, "icon-allow-overlap": true, "icon-ignore-placement": true },
+      });
+      added = true;
+    } catch (_) {}
+    if (!added) {
+      map3d.addLayer({
+        id: "poi-" + cat, type: "circle", source: "pois", minzoom: POI_MINZOOM[cat],
+        filter: ["==", ["get", "cat"], cat],
+        paint: { "circle-radius": 10, "circle-color": POI_COLORS[cat], "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff", "circle-opacity": 0.95 },
+      });
+    }
+  }
   map3d.on("click", e => {
     if (adding) return;
     const hits = map3d.queryRenderedFeatures(e.point, { layers: Object.keys(POI_MINZOOM).map(c => "poi-" + c).filter(id => map3d.getLayer(id)) });
