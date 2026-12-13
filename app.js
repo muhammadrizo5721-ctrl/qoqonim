@@ -98,7 +98,6 @@ L.control.layers(
   { "Yorug‘ xarita": lightMap, "Ko‘cha (OSM)": osm, "Sun’iy yo‘ldosh": satellite, "Topografik": topo },
   null, { position: "topleft" }
 ).addTo(map);
-L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
 map.on("baselayerchange", e => {
   saveSettings({ basemap: e.name });
   syncNightTiles();

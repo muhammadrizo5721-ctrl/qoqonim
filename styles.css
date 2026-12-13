@@ -70,8 +70,6 @@ button,input,textarea{font:inherit}
 .map-btn:hover{background:#eff6ff}
 .add-hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1000;background:var(--blue-dark);color:#fff;padding:11px 18px;border-radius:999px;font-weight:600;box-shadow:var(--shadow);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{background:var(--blue)}}
-.attribution{position:absolute;right:8px;bottom:6px;z-index:1000;font-size:11px;background:#ffffffcc;padding:3px 8px;border-radius:6px}
-.attribution a{color:var(--blue)}
 
 /* Leaflet marker */
 .gai-marker{width:44px;height:52px;filter:drop-shadow(0 3px 5px rgba(15,23,42,.45))}
@@ -155,7 +153,6 @@ button,input,textarea{font:inherit}
 @keyframes pinping{0%{transform:scale(.55);opacity:.75}80%{transform:scale(1.55);opacity:0}100%{opacity:0}}
 .marker-cluster{background:rgba(30,78,216,.38)!important}
 .marker-cluster div{background:var(--blue)!important;color:#fff!important;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.3)}
-.attribution{max-width:72vw;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;padding:2px 7px}
 
 /* 3D xarita (MapLibre) */
 #map3d{position:absolute;inset:0;z-index:1;background:#e9eef2}
@@ -232,9 +229,7 @@ button,input,textarea{font:inherit}
 .night .proximity-texts p{color:#d8c9a3}
 .night .map-btn{background:#16233c;color:#dbeafe;border-color:var(--line)}
 .night .map-btn.active{background:#16a34a;color:#fff}
-.night .attribution{background:#0f172acc;color:#94a3b8}
-.night .attribution a{color:#93c5fd}
-.night .leaflet-control-zoom a{background:#16233c;color:#dbeafe!important}
+.night .night .leaflet-control-zoom a{background:#16233c;color:#dbeafe!important}
 .night .leaflet-control-layers{background:#16233cf2;color:var(--text)}
 .night .leaflet-control-scale-line{background:#0f172ab8;color:#cbd5e1;border-color:#64748b}
 .night .leaflet-popup-content-wrapper,.night .maplibregl-popup-content{background:#121e33;color:var(--text)}
