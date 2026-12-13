@@ -1,0 +1,13 @@
+{
+  "appId": "uz.qoqonim.app",
+  "appName": "Qo'qonim",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "hostname": "localhost"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

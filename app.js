@@ -1,0 +1,1332 @@
+// Qo'qonim — Qo'qon GAI xaritasi (Leaflet + OpenStreetMap, bepul, API keysiz)
+const KOKAND = [40.5286, 70.9428];
+const STORAGE_KEY = "qoqonim_reports_v1";
+const SETTINGS_KEY = "qoqonim_settings_v1";
+let appSettings = {};
+try { appSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch (_) {}
+function saveSettings(patch) {
+  Object.assign(appSettings, patch);
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings)); } catch (_) {}
+}
+
+const TYPES = {
+  post:   { label:"GAI post",        cls:"blue"  },
+  patrol: { label:"Patrul",          cls:"amber" },
+  radar:  { label:"Radar / kamera",  cls:"red"   },
+  check:  { label:"Tekshiruv",       cls:"violet"},
+};
+
+// ---------- Ma'lumotlar ----------
+function loadReports() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const loaded = JSON.parse(saved);
+      // Boshlang'ich (seed) xabarlar 6 soatdan eski bo'lsa vaqtini yangilaymiz (demo jonli bo'lsin)
+      const bootNow = Date.now();
+      const seedById = {};
+      (window.SEED_REPORTS || []).forEach(s => { seedById[s.id] = s; });
+      loaded.forEach(r => {
+        const s = seedById[r.id];
+        if (s && bootNow - r.time > 6 * 3600 * 1000) r.time = bootNow - (bootNow - s.time);
+      });
+      return loaded;
+    }
+  } catch (_) {}
+  return JSON.parse(JSON.stringify(window.SEED_REPORTS || []));
+}
+function saveReports() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(reports)); } catch (_) {}
+}
+let reports = loadReports();
+let activeFilter = "all";
+let listQuery = "";
+let pendingLatLng = null;
+let adding = false;
+// Realtime (Rust backend) holati
+let serverOnline = false, ws = null, wsAttempts = 0, lastWsMsg = 0, wsHeartbeatTimer = null, healthRetryTimer = null, syncingOutbox = false;
+function genId(prefix) {
+  try { return prefix + crypto.randomUUID(); } catch (_) { return prefix + Date.now() + "-" + Math.random().toString(36).slice(2, 10); }
+}
+let deviceToken = null, clientId = null, outbox = [];
+try {
+  deviceToken = localStorage.getItem("qoqonim_device_token");
+  if (!deviceToken) { deviceToken = genId("tok-"); localStorage.setItem("qoqonim_device_token", deviceToken); }
+  clientId = localStorage.getItem("qoqonim_client_id");
+  if (!clientId) { clientId = genId("c-"); localStorage.setItem("qoqonim_client_id", clientId); }
+  outbox = JSON.parse(localStorage.getItem("qoqonim_outbox_v1") || "[]");
+} catch (_) {}
+function saveOutbox() { try { localStorage.setItem("qoqonim_outbox_v1", JSON.stringify(outbox)); } catch (_) {} }
+const API_BASE = (typeof window !== "undefined" && window.QOQONIM_API_BASE) || "";
+function apiUrl(p) { return API_BASE + p; }
+function wsUrl() {
+  const base = API_BASE ? new URL(API_BASE) : null;
+  const proto = base ? (base.protocol === "https:" ? "wss:" : "ws:") : (location.protocol === "https:" ? "wss:" : "ws:");
+  const host = base ? base.host : location.host;
+  return `${proto}//${host}/ws?clientId=${encodeURIComponent(clientId)}&ownerToken=${encodeURIComponent(deviceToken)}`;
+}
+function queueOp(op) { outbox.push(op); saveOutbox(); }
+
+// ---------- Xarita ----------
+const _sp = new URLSearchParams(location.search);
+const _lat = parseFloat(_sp.get("lat")), _lng = parseFloat(_sp.get("lng")), _z = parseInt(_sp.get("z"), 10);
+const INIT_CENTER = (Number.isFinite(_lat) && Number.isFinite(_lng) && Math.abs(_lat) <= 85 && Math.abs(_lng) <= 180) ? [_lat, _lng] : KOKAND;
+const INIT_ZOOM = Number.isFinite(_z) ? Math.min(19, Math.max(3, _z)) : 13;
+const map = L.map("map", { zoomControl: true, attributionControl: false }).setView(INIT_CENTER, INIT_ZOOM);
+
+// Faqat API kalit talab qilmaydigan bepul plitkalar ishlatiladi.
+// DIQQAT: CARTO (basemaps.cartocdn.com) kalit so'ragani uchun ishlatilmaydi.
+const lightMap = L.tileLayer("https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png", {
+  maxZoom: 18, detectRetina: true,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://maps.wikimedia.org/">Wikimedia</a>',
+});
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, detectRetina: true, attribution: "&copy; OpenStreetMap contributors",
+});
+const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, detectRetina: true, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
+});
+const satelliteLabels = L.layerGroup([
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "&copy; Esri" }),
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "&copy; Esri" }),
+]);
+const topo = L.tileLayer("https://a.tile.opentopomap.org/{z}/{x}/{y}.png", {
+  maxZoom: 17, detectRetina: true, attribution: "&copy; OpenStreetMap contributors, SRTM / OpenTopoMap",
+});
+lightMap.addTo(map);
+L.control.layers(
+  { "Yorug‘ xarita": lightMap, "Ko‘cha (OSM)": osm, "Sun’iy yo‘ldosh": satellite, "Topografik": topo },
+  null, { position: "topleft" }
+).addTo(map);
+L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
+map.on("baselayerchange", e => {
+  saveSettings({ basemap: e.name });
+  syncNightTiles();
+  if (e.name === "Sun’iy yo‘ldosh") satelliteLabels.addTo(map);
+  else if (map.hasLayer(satelliteLabels)) map.removeLayer(satelliteLabels);
+});
+{ // Saqlangan basemapni tiklash
+  const byName = { "Yorug‘ xarita": lightMap, "Ko‘cha (OSM)": osm, "Sun’iy yo‘ldosh": satellite, "Topografik": topo };
+  const savedLayer = byName[appSettings.basemap];
+  if (savedLayer && savedLayer !== lightMap) {
+    map.removeLayer(lightMap); savedLayer.addTo(map);
+    if (savedLayer === satellite) satelliteLabels.addTo(map);
+  }
+}
+
+// Qo'qon hududi (taxminiy) va shahar nomi
+L.rectangle([[40.47, 70.86], [40.59, 71.04]],
+  { color:"#1e4ed8", weight:2, opacity:.35, dashArray:"8 8", fillColor:"#1e4ed8", fillOpacity:.03 }).addTo(map);
+const cityLabel = L.marker(KOKAND, { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0] }) })
+  .bindTooltip("QO‘QON", { permanent: true, direction: "center", className: "city-label", opacity: 0.32 }).addTo(map);
+function syncCityLabel() { map.getContainer().classList.toggle("map-zoom-high", map.getZoom() >= 15); }
+map.on("zoomend", syncCityLabel); syncCityLabel();
+
+// Markerlar klasteri: yaqin belgilar bitta doira bo'lib ko'rinadi (plugin yuklanmasa — oddiy qatlam)
+// 3D xarita holati (MapLibre)
+let map3d = null, mode3d = false, map3dMarkers = {}, map3dUserMarker = null, map3dUserEl = null;
+const markerLayer = (L.markerClusterGroup
+  ? L.markerClusterGroup({ maxClusterRadius: 52, showCoverageOnHover: false, zoomToBoundsOnClick: true, spiderfyOnMaxZoom: true, spiderLegPolylineOptions: { weight: 2, color: "#1e4ed8" } })
+  : L.layerGroup()).addTo(map);
+let markersById = {};
+
+const ICONS = {
+  post:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v5c0 4.6-3 7.7-7 9-4-1.3-7-4.4-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+  patrol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 16v-4l9-5 9 5v4"/><path d="M5 16v4h14v-4"/><circle cx="7.5" cy="20" r="0"/><path d="M8 10h8"/></svg>',
+  radar:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>',
+  check:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+};
+
+function makeIcon(r) {
+  const type = r.type, active = isActive(r);
+  return L.divIcon({
+    className: "", iconSize: [34, 38], iconAnchor: [17, 36], popupAnchor: [0, -34],
+    html: `<div class="gai-pin-wrap${active ? " is-active" : " is-old"}"><div class="gai-marker m-${type}">${ICONS[type] || ICONS.post}</div></div>`,
+  });
+}
+
+function timeAgo(ts) {
+  const d = Date.now() - ts;
+  const min = Math.floor(d / 60000);
+  if (min < 1) return "hozir";
+  if (min < 60) return min + " daqiqa oldin";
+  const h = Math.floor(min / 60);
+  if (h < 24) return h + " soat oldin";
+  return Math.floor(h / 24) + " kun oldin";
+}
+const isActive = r => (Date.now() - r.time) < 3 * 3600 * 1000;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+function popupHtml(r) {
+  const t = TYPES[r.type];
+  return `<div>
+    <div class="popup-type" style="color:${r.type==="patrol"?"#b45309":"#1e4ed8"}">${t.label}${isActive(r) ? ' · <span style="color:#15803d">HOZIR FAOL</span>' : ''}</div>
+    <strong style="font-size:15px">${esc(r.title)}</strong>
+    ${r.note ? `<p class="popup-note">${esc(r.note)}</p>` : ""}
+    <p class="popup-note">${timeAgo(r.time)} · ${r.confirms} kishi tasdiqlagan</p>
+    <div class="popup-actions">
+      <button class="btn-bypass-popup" data-bypass="${r.id}">Aylanib o‘tish</button>
+      <button class="btn-confirm" data-confirm="${r.id}">Hozir ham shu yerda</button>
+      <a class="btn-route" target="_blank" rel="noopener" href="https://www.openstreetmap.org/directions?to=${r.lat}%2C${r.lng}">Yo‘l olish</a>
+      ${r.mine ? `<button class="btn-delete" data-delete="${r.id}">O‘chirish</button>` : ""}
+    </div>
+  </div>`;
+}
+
+function visibleReports() {
+  return reports
+    .filter(r => activeFilter === "all" || r.type === activeFilter)
+    .filter(r => !listQuery || (r.title + " " + (r.note || "")).toLowerCase().includes(listQuery))
+    .sort((a, b) => b.time - a.time);
+}
+
+function renderMarkers() {
+  markerLayer.clearLayers();
+  markersById = {};
+  visibleReports().forEach(r => {
+    const m = L.marker([r.lat, r.lng], { icon: makeIcon(r) }).bindPopup(popupHtml(r));
+    markersById[r.id] = m;
+    m.addTo(markerLayer);
+  });
+  if (map3d) renderMarkers3D();
+}
+
+function renderList() {
+  const list = document.getElementById("placeList");
+  const items = visibleReports();
+  list.innerHTML = items.map(r => {
+    const t = TYPES[r.type];
+    return `<li class="place-item" data-id="${r.id}">
+      <div class="row"><h3>${esc(r.title)}</h3><span class="badge ${t.cls}">${t.label}</span></div>
+      ${r.note ? `<p>${esc(r.note)}</p>` : ""}
+      <div class="meta">
+        <span class="${isActive(r) ? "active-now" : ""}">${isActive(r) ? "● " : ""}${timeAgo(r.time)}</span>
+        <span>${r.confirms} tasdiq</span>
+        <span>Qo‘qon</span>
+      </div>
+    </li>`;
+  }).join("");
+  document.getElementById("emptyList").classList.toggle("hidden", items.length > 0);
+  document.getElementById("listTitle").textContent = `Xaritadagi joylar (${items.length})`;
+
+  document.getElementById("statTotal").textContent = reports.length;
+  document.getElementById("statActive").textContent = reports.filter(isActive).length;
+  document.getElementById("statRadar").textContent = reports.filter(r => r.type === "radar").length;
+}
+
+// ---------- Realtime: Rust backend bilan sinxronlash (WebSocket + REST) ----------
+function updateConnStatus(clients) {
+  const el = document.getElementById("connPill");
+  if (!el) return;
+  if (serverOnline) {
+    el.textContent = `● Jonli aloqa ulangan${clients != null ? ` (${clients} kishi)` : ""}`;
+    el.classList.add("on");
+  } else {
+    el.textContent = `● Aloqa yo‘q — qayta ulanmoqda${wsAttempts ? ` (urinish ${wsAttempts})` : ""}…`;
+    el.classList.remove("on");
+  }
+}
+function serverReportToLocal(r) {
+  return {
+    id: r.id, clientId: r.clientId || null, type: r.type, title: r.title, note: r.note || "",
+    lat: r.lat, lng: r.lng, time: r.updatedAt, createdAt: r.createdAt,
+    confirms: r.confirms, mine: !!r.mine,
+  };
+}
+let renderScheduled = false;
+function scheduleRender() {
+  if (renderScheduled) return;
+  renderScheduled = true;
+  requestAnimationFrame(() => { renderScheduled = false; renderMarkers(); renderList(); });
+}
+function upsertServerReport(sr, replaceTempId) {
+  const local = serverReportToLocal(sr);
+  let idx = replaceTempId ? reports.findIndex(r => r.id === replaceTempId) : -1;
+  if (idx < 0) idx = reports.findIndex(r => r.id === local.id);
+  if (idx < 0 && local.clientId) idx = reports.findIndex(r => r.clientId === local.clientId);
+  if (idx >= 0) {
+    const wasMine = reports[idx].mine;
+    reports[idx] = { ...local, mine: local.mine || wasMine };
+  } else reports.unshift(local);
+}
+async function apiFetch(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (deviceToken) headers["X-Owner-Token"] = deviceToken;
+  return fetch(path, { ...opts, headers });
+}
+async function syncOutbox() {
+  if (syncingOutbox || !serverOnline) return;
+  syncingOutbox = true;
+  try {
+    reports.filter(r => r.mine && String(r.id).startsWith("u")).forEach(r => {
+      if (!outbox.some(o => o.op === "create" && o.clientId === r.id)) outbox.push({ op: "create", clientId: r.id });
+    });
+    saveOutbox();
+    while (outbox.length) {
+      const op = outbox[0];
+      let res;
+      if (op.op === "create") {
+        const local = reports.find(r => r.id === op.clientId);
+        if (!local) { outbox.shift(); saveOutbox(); continue; }
+        res = await apiFetch(apiUrl("/api/reports"), {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId: local.id, type: local.type, title: local.title, note: local.note || "", lat: local.lat, lng: local.lng, confirms: local.confirms, ownerToken: deviceToken }),
+        });
+        if (!res.ok) break;
+        const sr = await res.json();
+        const oldId = local.id;
+        upsertServerReport(sr, oldId);
+        outbox.forEach(o => { if (o.id === oldId) o.id = sr.id; });
+      } else if (op.op === "confirm") {
+        res = await apiFetch(apiUrl(`/api/reports/${op.id}/confirm`), { method: "POST" });
+        if (!res.ok && res.status !== 404) break;
+      } else if (op.op === "delete") {
+        res = await apiFetch(apiUrl(`/api/reports/${op.id}`), { method: "DELETE" });
+        if (!res.ok && res.status !== 404) break;
+      } else { outbox.shift(); saveOutbox(); continue; }
+      outbox.shift(); saveOutbox();
+    }
+  } catch (_) { /* tarmoq yo'q — navbat keyingi urinishda yuboriladi */ }
+  finally { syncingOutbox = false; saveReports(); scheduleRender(); }
+}
+function handleWsMessage(raw) {
+  let msg;
+  try { msg = JSON.parse(raw); } catch (_) { return; }
+  lastWsMsg = Date.now();
+  if (msg.event === "snapshot" && Array.isArray(msg.reports)) {
+    const pendingLocal = reports.filter(r => r.mine && String(r.id).startsWith("u") && !msg.reports.some(s => s.clientId === r.id));
+    reports = [...msg.reports.map(serverReportToLocal), ...pendingLocal];
+    saveReports(); scheduleRender(); updateConnStatus(msg.clients);
+    syncOutbox();
+  } else if (msg.event === "report_created" && msg.report) {
+    const sr = msg.report;
+    const temp = sr.clientId ? reports.find(r => r.id === sr.clientId) : null;
+    upsertServerReport(sr, temp ? temp.id : null);
+    if (temp) outbox = outbox.filter(o => !(o.op === "create" && o.clientId === sr.clientId));
+    saveReports(); saveOutbox(); scheduleRender();
+  } else if (msg.event === "report_confirmed") {
+    const r = reports.find(x => x.id === msg.id);
+    if (r) { r.confirms = msg.confirms; r.time = msg.updatedAt; }
+    saveReports(); scheduleRender();
+  } else if (msg.event === "report_deleted") {
+    reports = reports.filter(r => r.id !== msg.id);
+    saveReports(); scheduleRender();
+  } else if (msg.event === "presence") {
+    updateConnStatus(msg.clients);
+  } else if (msg.event === "resync") {
+    syncFromServer();
+  }
+}
+function scheduleWsReconnect() {
+  wsAttempts++;
+  updateConnStatus();
+  const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(wsAttempts, 5))) + Math.random() * 500;
+  setTimeout(() => { if (!serverOnline) connectWS(); }, delay);
+}
+function connectWS() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  try {
+    ws = new WebSocket(wsUrl());
+  } catch (_) { scheduleWsReconnect(); return; }
+  ws.onopen = () => {
+    serverOnline = true; wsAttempts = 0; lastWsMsg = Date.now();
+    updateConnStatus(); syncOutbox();
+    if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+    wsHeartbeatTimer = setInterval(() => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) { clearInterval(wsHeartbeatTimer); wsHeartbeatTimer = null; return; }
+      if (Date.now() - lastWsMsg > 45000) { try { ws.close(); } catch (_) {} return; }
+      try { ws.send("ping"); } catch (_) {}
+    }, 15000);
+  };
+  ws.onmessage = ev => handleWsMessage(ev.data);
+  ws.onclose = () => {
+    serverOnline = false;
+    if (wsHeartbeatTimer) { clearInterval(wsHeartbeatTimer); wsHeartbeatTimer = null; }
+    updateConnStatus(); scheduleWsReconnect();
+  };
+  ws.onerror = () => { try { ws.close(); } catch (_) {} };
+}
+function scheduleHealthRetry() {
+  if (healthRetryTimer) return;
+  healthRetryTimer = setInterval(async () => {
+    try {
+      const r = await fetch(apiUrl("/api/health"));
+      if (r.ok) { clearInterval(healthRetryTimer); healthRetryTimer = null; wsAttempts = 0; syncFromServer(); }
+    } catch (_) {}
+  }, 15000);
+}
+async function syncFromServer() {
+  try {
+    const res = await apiFetch(apiUrl("/api/reports"));
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const list = await res.json();
+    if (!Array.isArray(list)) throw new Error("format");
+    const pendingLocal = reports.filter(r => r.mine && String(r.id).startsWith("u") && !list.some(s => s.clientId === r.id));
+    reports = [...list.map(serverReportToLocal), ...pendingLocal];
+    serverOnline = true;
+    saveReports(); scheduleRender(); syncOutbox();
+    if (!ws || ws.readyState > 1) connectWS();
+  } catch (_) {
+    serverOnline = false; updateConnStatus(); scheduleHealthRetry();
+  }
+}
+window.addEventListener("online", () => { wsAttempts = 0; if (!serverOnline) connectWS(); syncFromServer(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !serverOnline) { wsAttempts = 0; connectWS(); }
+});
+
+// ---------- Hodisalar ----------
+document.getElementById("filters").addEventListener("click", e => {
+  const btn = e.target.closest("[data-filter]");
+  if (!btn) return;
+  document.querySelectorAll("#filters .chip").forEach(c => c.classList.remove("active"));
+  btn.classList.add("active");
+  activeFilter = btn.dataset.filter;
+  saveSettings({ filter: activeFilter });
+  renderMarkers(); renderList();
+});
+
+document.getElementById("placeList").addEventListener("click", e => {
+  const item = e.target.closest("[data-id]");
+  if (!item) return;
+  const r = reports.find(x => x.id === item.dataset.id);
+  if (!r) return;
+  if (mode3d && map3d) {
+    map3d.flyTo({ center: [r.lng, r.lat], zoom: 16, duration: 800 });
+    setTimeout(() => map3dMarkers[r.id]?.togglePopup(), 850);
+  } else {
+    map.flyTo([r.lat, r.lng], 16, { duration: 0.8 });
+    setTimeout(() => markersById[r.id]?.openPopup(), 850);
+  }
+  if (window.innerWidth <= 820) document.getElementById("sidebar").classList.remove("open");
+});
+
+// Popup tugmalari (confirm / delete)
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-confirm]");
+  if (c) {
+    const r = reports.find(x => x.id === c.dataset.confirm);
+    if (r) {
+      r.confirms++; r.time = Date.now(); saveReports(); renderMarkers(); renderList();
+      queueOp({ op: "confirm", id: r.id }); syncOutbox();
+      toast("Rahmat! Tasdiqlandi — joylashuv yangilandi.");
+      setTimeout(() => markersById[r.id]?.openPopup(), 300);
+    }
+  }
+  const d = e.target.closest("[data-delete]");
+  if (d) {
+    const delId = d.dataset.delete;
+    if (String(delId).startsWith("u")) {
+      outbox = outbox.filter(o => !(o.op === "create" && o.clientId === delId));
+      saveOutbox();
+    } else {
+      queueOp({ op: "delete", id: delId }); syncOutbox();
+    }
+    reports = reports.filter(x => x.id !== delId);
+    saveReports(); renderMarkers(); renderList(); toast("Xabar o‘chirildi.");
+  }
+});
+
+// Yangi xabar qo'shish
+const addBtn = document.getElementById("addBtn");
+const addHint = document.getElementById("addHint");
+function setAdding(on) {
+  adding = on;
+  document.body.classList.toggle("adding", on);
+  addHint.classList.toggle("hidden", !on);
+  addBtn.querySelector("span").textContent = on ? "Bekor qilish" : "GAI xabar berish";
+}
+addBtn.addEventListener("click", () => {
+  if (adding) { setAdding(false); return; }
+  setAdding(true);
+  toast("Xaritada GAI turgan joyni bosing.");
+  if (window.innerWidth <= 820) document.getElementById("sidebar").classList.remove("open");
+});
+
+const modal = document.getElementById("modal");
+map.on("click", e => {
+  if (!adding) return;
+  pendingLatLng = e.latlng;
+  setAdding(false);
+  document.getElementById("coordsText").textContent =
+    `Joylashuv: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)} · Qo‘qon`;
+  document.getElementById("titleInput").value = "";
+  document.getElementById("noteInput").value = "";
+  modal.classList.remove("hidden");
+  setTimeout(() => document.getElementById("titleInput").focus(), 50);
+});
+function closeModal() { modal.classList.add("hidden"); pendingLatLng = null; }
+document.getElementById("closeModal").addEventListener("click", closeModal);
+document.getElementById("cancelBtn").addEventListener("click", closeModal);
+modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+
+document.getElementById("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!pendingLatLng) return;
+  const type = document.querySelector('input[name="type"]:checked').value;
+  const r = {
+    id: "u" + Date.now(),
+    type,
+    title: document.getElementById("titleInput").value.trim(),
+    note: document.getElementById("noteInput").value.trim(),
+    lat: pendingLatLng.lat, lng: pendingLatLng.lng,
+    time: Date.now(), confirms: 1, mine: true,
+  };
+  reports.unshift(r); saveReports(); closeModal();
+  queueOp({ op: "create", clientId: r.id }); syncOutbox();
+  activeFilter = "all"; listQuery = "";
+  document.querySelectorAll("#filters .chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
+  renderMarkers(); renderList();
+  map.flyTo([r.lat, r.lng], 16, { duration: 0.8 });
+  setTimeout(() => markersById[r.id]?.openPopup(), 850);
+  toast("Xabar xaritaga qo‘shildi. Rahmat!");
+});
+
+// ---------- Jonli kuzatuv, yaqinlik ogohlantirishi va aylanib o'tish ----------
+const ALERT_DIST = 1000, WARN_DIST = 500, REARM_DIST = 1200, BYPASS_OFFSET = 180;
+let myPos = null;
+let userMarker = null, accuracyCircle = null, watchId = null, tracking = false;
+const proximityLine = L.polyline([], { color:"#dc2626", weight:3, dashArray:"6 8", opacity:.85 }).addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+let alertedIds = new Set(), autoBypassIds = new Set();
+let currentAlertReport = null, currentRouteCoords = null;
+// Antiradar holati
+let antiRadarOn = false, manualSpeedLimit = null, autoSpeedInfo = null;
+// Tezlik limiti bazasi (speed_limits.json): Qo'qondan 50 km, OSM asosida
+const SPEED_CENTRE = { lat: 40.5286, lng: 70.9428 };
+const SPEED_X = 111320 * Math.cos(SPEED_CENTRE.lat * Math.PI / 180), SPEED_Y = 110540;
+let speedSegments = null, speedPlaces = [];
+let lastFix = null, smoothedSpeedKmh = null;
+let antiBeepedKeys = new Set();
+let audioCtx = null;
+
+const toRad = d => d * Math.PI / 180;
+function haversineM(a, b) {
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const s = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng/2)**2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(s));
+}
+function bearingDeg(a, b) {
+  const dLng = toRad(b.lng - a.lng), lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function destPoint(p, brg, distM) {
+  const d = distM / 6371000, br = toRad(brg), lat1 = toRad(p.lat), lng1 = toRad(p.lng);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(br));
+  const lng2 = lng1 + Math.atan2(Math.sin(br) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return { lat: lat2 * 180 / Math.PI, lng: lng2 * 180 / Math.PI };
+}
+const formatDist = m => m < 1000 ? `${Math.round(m)} m` : `${(m/1000).toFixed(1)} km`;
+function formatDur(sec) {
+  const min = Math.max(1, Math.round(sec / 60));
+  return min < 60 ? `${min} daqiqa` : `${Math.floor(min/60)} soat ${min % 60} daqiqa`;
+}
+
+function userIcon(heading) {
+  const rot = heading == null ? 45 : heading;
+  return L.divIcon({ className:"", iconSize:[38,38], iconAnchor:[19,19],
+    html:`<div class="user-wrap"><svg class="user-arrow" style="transform:rotate(${rot}deg);opacity:${heading==null?0.45:1}" viewBox="0 0 24 24"><path d="M12 1.8 L20 21 L12 16.4 L4 21 Z" fill="#1e4ed8" stroke="#fff" stroke-width="1.4"/></svg></div>` });
+}
+
+function nearestReport(pos) {
+  let best = null;
+  reports.forEach(r => { const d = haversineM(pos, r); if (!best || d < best.dist) best = { report: r, dist: d }; });
+  return best;
+}
+
+function onPosition(pos) {
+  const c = pos.coords;
+  let heading = (typeof c.heading === "number" && !Number.isNaN(c.heading)) ? c.heading : null;
+  if (heading === null && myPos && haversineM(myPos, c) > 12) heading = bearingDeg(myPos, c);
+  // Tezlik: GPS speed bo'lmasa, ketma-ket nuqtalardan hisoblab chiqamiz
+  const nowTs = Date.now();
+  if (lastFix) {
+    const dt = (nowTs - lastFix.time) / 1000;
+    const moved = haversineM(lastFix, { lat: c.latitude, lng: c.longitude });
+    if (dt >= 0.8 && moved >= 5) {
+      const inst = moved / dt * 3.6;
+      if (inst < 250) smoothedSpeedKmh = smoothedSpeedKmh == null ? inst : smoothedSpeedKmh * 0.55 + inst * 0.45;
+    }
+  }
+  lastFix = { lat: c.latitude, lng: c.longitude, time: nowTs };
+  const speedKmh = (typeof c.speed === "number" && c.speed >= 0) ? c.speed * 3.6 : smoothedSpeedKmh;
+  myPos = { lat: c.latitude, lng: c.longitude, heading: heading ?? myPos?.heading ?? null, accuracy: c.accuracy, speed: c.speed, speedKmh };
+
+  if (!userMarker) {
+    userMarker = L.marker([myPos.lat, myPos.lng], { icon: userIcon(myPos.heading) }).bindPopup("Siz shu yerdasiz").addTo(map);
+    map.flyTo([myPos.lat, myPos.lng], Math.max(map.getZoom(), 15), { duration: .8 });
+  } else {
+    userMarker.setLatLng([myPos.lat, myPos.lng]);
+    userMarker.setIcon(userIcon(myPos.heading));
+  }
+  if (!accuracyCircle) accuracyCircle = L.circle([myPos.lat, myPos.lng], { radius: c.accuracy || 50, color:"#2563eb", weight:1, fillOpacity:.08 }).addTo(map);
+  else { accuracyCircle.setLatLng([myPos.lat, myPos.lng]); accuracyCircle.setRadius(c.accuracy || 50); }
+
+  const speedTxt = (myPos.speedKmh != null) ? ` · ${Math.round(myPos.speedKmh)} km/soat` : "";
+  document.getElementById("myCoords").textContent =
+    `Siz: ${myPos.lat.toFixed(5)}, ${myPos.lng.toFixed(5)}${speedTxt} · aniqlik ~${Math.round(c.accuracy || 0)} m`;
+
+  const nearEl = document.getElementById("nearestGai");
+  const pill = document.getElementById("nearPill");
+  const alertBox = document.getElementById("proximityAlert");
+  const nearest = nearestReport(myPos);
+
+  reports.forEach(r => { if (haversineM(myPos, r) > REARM_DIST) { alertedIds.delete(r.id); autoBypassIds.delete(r.id); } });
+
+  if (nearest) {
+    nearEl.textContent = `Eng yaqin GAI: ${formatDist(nearest.dist)} — ${nearest.report.title} (${timeAgo(nearest.report.time)})`;
+    nearEl.classList.toggle("near", nearest.dist <= WARN_DIST);
+    nearEl.classList.remove("hidden");
+    pill.textContent = `GAI ${formatDist(nearest.dist)} oldinda`;
+    pill.classList.toggle("hidden", nearest.dist > ALERT_DIST);
+    proximityLine.setLatLngs(nearest.dist <= ALERT_DIST ? [[myPos.lat, myPos.lng], [nearest.report.lat, nearest.report.lng]] : []);
+
+    if (nearest.dist <= ALERT_DIST) {
+      currentAlertReport = nearest.report;
+      document.getElementById("proximityTitle").textContent = nearest.dist <= WARN_DIST ? "Diqqat: GAI juda yaqinda!" : "GAI yaqinlashmoqda";
+      document.getElementById("proximityText").textContent =
+        `${formatDist(nearest.dist)} oldinda — ${nearest.report.title} (${timeAgo(nearest.report.time)}). Aylanib o‘tish yo‘lini ko‘rsataymi?`;
+      alertBox.classList.remove("hidden");
+      if (nearest.dist <= WARN_DIST && !alertedIds.has(nearest.report.id)) {
+        alertedIds.add(nearest.report.id);
+        if (navigator.vibrate) navigator.vibrate(200);
+        speakAlert(`Diqqat! ${Math.round(nearest.dist)} metr oldinda ${nearest.report.title}`);
+        toast(`Diqqat! ${formatDist(nearest.dist)} oldinda GAI: ${nearest.report.title}`);
+        if (!autoBypassIds.has(nearest.report.id)) { autoBypassIds.add(nearest.report.id); computeBypass(nearest.report); }
+      }
+    } else {
+      alertBox.classList.add("hidden");
+    }
+  }
+
+  syncUser3D();
+  updateAutoSpeed();
+  if (antiRadarOn) updateAntiRadar();
+
+  if (tracking && document.getElementById("followToggle").checked) map.panTo([myPos.lat, myPos.lng], { animate: true, duration: .6 });
+}
+
+// ---------- Antiradar ----------
+function speakAlert(text) {
+  const tgl = document.getElementById("voiceToggle");
+  if (!tgl || !tgl.checked) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "uz-UZ"; u.rate = 0.95;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function beep(freq = 880, dur = 0.16, delay = 0) {
+  if (!document.getElementById("soundToggle").checked) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const t0 = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = "sine"; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
+  } catch (_) {}
+}
+
+function nearestRadar(pos) {
+  let best = null;
+  reports.filter(r => r.type === "radar").forEach(r => {
+    const d = haversineM(pos, r);
+    if (!best || d < best.dist) best = { report: r, dist: d };
+  });
+  return best;
+}
+
+function angleDiff(a, b) {
+  let d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+// ---------- Avtomatik tezlik limiti (baza + O'zbekiston standartlari) ----------
+function fallbackLimit(pos) {
+  if (!pos) return 60;
+  if (haversineM(pos, SPEED_CENTRE) <= 8000) return 60;
+  let bestCity = Infinity, bestVillage = Infinity;
+  for (const pl of speedPlaces) {
+    const d = haversineM(pos, { lat: pl[0], lng: pl[1] });
+    if (pl[2] === "city" || pl[2] === "town") bestCity = Math.min(bestCity, d);
+    else if (pl[2] === "village" || pl[2] === "suburb" || pl[2] === "hamlet") bestVillage = Math.min(bestVillage, d);
+  }
+  if (bestCity <= 7000) return 60;
+  if (bestVillage <= 2500) return 70;
+  return 100;
+}
+function effectiveLimit() {
+  return manualSpeedLimit ?? autoSpeedInfo?.limit ?? fallbackLimit(myPos);
+}
+
+function nearestSpeedSegment(pos) {
+  if (!speedSegments) return null;
+  const S = speedSegments;
+  const px = (pos.lng - SPEED_CENTRE.lng) * SPEED_X, py = (pos.lat - SPEED_CENTRE.lat) * SPEED_Y;
+  let bestI = -1, bestScore = Infinity, bestDist = Infinity;
+  for (let i = 0; i < S.count; i++) {
+    const x1 = S.coords[i*4], y1 = S.coords[i*4+1], x2 = S.coords[i*4+2], y2 = S.coords[i*4+3];
+    if (px < Math.min(x1, x2) - 90 || px > Math.max(x1, x2) + 90 || py < Math.min(y1, y2) - 90 || py > Math.max(y1, y2) + 90) continue;
+    const dx = x2 - x1, dy = y2 - y1, len2 = dx*dx + dy*dy;
+    let t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx = x1 + t * dx, cy = y1 + t * dy;
+    const dist = Math.hypot(px - cx, py - cy);
+    const hw = S.highways[S.hwIdx[i]];
+    const factor = hw === "service" ? 2.5 : hw === "living_street" ? 1.6 : 1;
+    const score = dist * factor;
+    if (score < bestScore) { bestScore = score; bestDist = dist; bestI = i; }
+  }
+  if (bestI < 0 || bestDist > 75) return null;
+  return { dist: bestDist, limit: S.limits[bestI], source: S.sources[bestI], name: S.names[S.nameIdx[bestI]], highway: S.highways[S.hwIdx[bestI]] };
+}
+
+function updateAutoSpeed() {
+  if (!myPos) return;
+  const seg = nearestSpeedSegment(myPos);
+  autoSpeedInfo = seg;
+  const roadEl = document.getElementById("myRoad");
+  let limitTxt;
+  if (manualSpeedLimit != null) limitTxt = `${manualSpeedLimit} km/soat (qo‘lda)`;
+  else if (seg) limitTxt = seg.limit === 0 ? "cheklanmagan (belgi)" : `${seg.limit} km/soat (${seg.source === 0 ? "belgi" : seg.source === 1 ? "maxspeed:turi" : "standart"})`;
+  else limitTxt = `${fallbackLimit(myPos)} km/soat (standart)`;
+  const roadName = seg ? (seg.name || `${seg.highway} yo‘li`) : "yo‘l aniqlanmadi";
+  roadEl.textContent = `Yo‘l: ${roadName} • Limit: ${limitTxt}`;
+  roadEl.classList.remove("hidden");
+}
+
+async function loadSpeedDb() {
+  const statusEl = document.getElementById("speedDbStatus");
+  try {
+    const res = await fetch("speed_limits.json");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const db = await res.json();
+    speedPlaces = db.places || [];
+    const ways = db.ways || [];
+    let segCount = 0;
+    ways.forEach(w => { segCount += Math.max(0, w[0].length - 1); });
+    const coords = new Float64Array(segCount * 4);
+    const limits = new Uint8Array(segCount), sources = new Uint8Array(segCount);
+    const nameIdx = new Uint16Array(segCount), hwIdx = new Uint16Array(segCount);
+    const names = [], highways = [], nameMap = new Map(), hwMap = new Map();
+    let i = 0;
+    ways.forEach(w => {
+      const pts = w[0], limit = w[1], source = w[2], highway = w[3], name = w[4] || "";
+      let ni = nameMap.get(name);
+      if (ni === undefined) { ni = names.length; names.push(name); nameMap.set(name, ni); }
+      let hi = hwMap.get(highway);
+      if (hi === undefined) { hi = highways.length; highways.push(highway); hwMap.set(highway, hi); }
+      for (let k = 0; k < pts.length - 1; k++) {
+        coords[i*4]   = (pts[k][1]   - SPEED_CENTRE.lng) * SPEED_X;
+        coords[i*4+1] = (pts[k][0]   - SPEED_CENTRE.lat) * SPEED_Y;
+        coords[i*4+2] = (pts[k+1][1] - SPEED_CENTRE.lng) * SPEED_X;
+        coords[i*4+3] = (pts[k+1][0] - SPEED_CENTRE.lat) * SPEED_Y;
+        limits[i] = limit; sources[i] = source; nameIdx[i] = ni; hwIdx[i] = hi;
+        i++;
+      }
+    });
+    speedSegments = { coords, limits, sources, nameIdx, hwIdx, names, highways, count: segCount };
+    statusEl.textContent = `Tezlik bazasi: ${ways.length} yo‘l, ${segCount} uchastka (Qo‘qondan 50 km), ${speedPlaces.length} aholi punkti`;
+    if (myPos) updateAutoSpeed();
+  } catch (_) {
+    statusEl.textContent = "Tezlik bazasi yuklanmadi — standart limitlar (60/70/100) ishlatiladi.";
+  }
+}
+
+function updateAntiRadar() {
+  if (!myPos) return;
+  const speedEl = document.getElementById("antiSpeed");
+  const kmh = myPos.speedKmh;
+  speedEl.textContent = kmh == null ? "—" : Math.round(kmh);
+  const limRaw = effectiveLimit();
+  const lim = limRaw === 0 ? 999 : limRaw; // 0 = cheklanmagan
+  const over = kmh != null && kmh > lim + 2;
+  speedEl.classList.toggle("over", over);
+  document.getElementById("antiLimit").textContent = limRaw === 0 ? "∞" : limRaw;
+
+  const infoEl = document.getElementById("antiRadarInfo");
+  const barEl = document.getElementById("antiBarFill");
+  const warnEl = document.getElementById("antiWarn");
+  const hud = document.getElementById("antiHud");
+  const near = nearestRadar(myPos);
+
+  if (!near) {
+    infoEl.innerHTML = "Faol radar/kamera topilmadi";
+    barEl.style.width = "0%";
+    warnEl.classList.toggle("hidden", !over);
+    if (over) warnEl.textContent = `Tezlik oshirildi! Limit: ${lim} km/soat`;
+    hud.classList.toggle("alarm", over);
+    return;
+  }
+
+  const brgToRadar = bearingDeg(myPos, near.report);
+  const ahead = myPos.heading == null || angleDiff(myPos.heading, brgToRadar) <= 50;
+  const sideTxt = myPos.heading == null ? "" : (ahead ? " · oldinda" : " · chetda/orqada");
+  infoEl.innerHTML = `Radar: ${formatDist(near.dist)}${sideTxt}<small>${esc(near.report.title)} (${timeAgo(near.report.time)})</small>`;
+  const pct = Math.max(0, Math.min(100, 100 - near.dist / 10));
+  barEl.style.width = `${pct}%`;
+  barEl.style.background = near.dist <= 250 ? "#ef4444" : near.dist <= 500 ? "#f59e0b" : "#22c55e";
+
+  const radarAhead = ahead && near.dist <= 1000;
+  const urgent = radarAhead && over;
+  hud.classList.toggle("alarm", urgent || (radarAhead && near.dist <= 250));
+  if (urgent) {
+    warnEl.textContent = `Radar ${formatDist(near.dist)} oldinda! Tezlikni kamaytiring! (hozir ${Math.round(kmh)} / limit ${lim})`;
+    warnEl.classList.remove("hidden");
+  } else if (over) {
+    warnEl.textContent = `Tezlik oshirildi! Limit: ${lim} km/soat`;
+    warnEl.classList.remove("hidden");
+  } else if (radarAhead) {
+    warnEl.textContent = `Oldinda radar — ${formatDist(near.dist)}`;
+    warnEl.classList.remove("hidden");
+  } else {
+    warnEl.classList.add("hidden");
+  }
+
+  // Ovozli ogohlantirish chegaralari: 1000 validation, 500, 200 m
+  if (radarAhead) {
+    const thresholds = [[1000, 880, 1], [500, 1175, 1], [200, 1568, 2]];
+    thresholds.forEach(([limitM, freq, times], idx) => {
+      const key = `${near.report.id}:${idx}`;
+      if (near.dist <= limitM && !antiBeepedKeys.has(key)) {
+        antiBeepedKeys.add(key);
+        for (let i = 0; i < times; i++) beep(freq, 0.16, i * 0.22);
+        if (navigator.vibrate) navigator.vibrate(idx === 2 ? [120, 60, 120] : 150);
+        if (idx === 1) speakAlert(`Diqqat! ${Math.round(near.dist)} metr oldinda radar`);
+        if (idx === 2 && over) speakAlert("Tezlikni kamaytiring!");
+      }
+    });
+  }
+  if (near.dist > 1150) thresholdsReset: {
+    [0, 1, 2].forEach(i => antiBeepedKeys.delete(`${near.report.id}:${i}`));
+  }
+
+  document.getElementById("antiRadarStatus").textContent = near
+    ? `Eng yaqin radar: ${formatDist(near.dist)} (${near.report.title})`
+    : "Faol radar/kamera topilmadi.";
+}
+
+document.getElementById("antiRadarToggle").addEventListener("change", e => {
+  antiRadarOn = e.target.checked;
+  saveSettings({ antiRadar: antiRadarOn });
+  document.getElementById("antiRadarSettings").classList.toggle("hidden", !antiRadarOn);
+  document.getElementById("antiHud").classList.toggle("hidden", !antiRadarOn);
+  if (antiRadarOn) {
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (_) {}
+    beep(880, 0.12);
+    if (!tracking) toggleTracking();
+    if (myPos) updateAntiRadar();
+    toast("Antiradar yoqildi: tezlik va radar yaqinligi kuzatilmoqda.");
+  } else {
+    toast("Antiradar o‘chirildi.");
+  }
+});
+document.getElementById("speedLimitSelect").addEventListener("change", e => {
+  manualSpeedLimit = e.target.value === "auto" ? null : +e.target.value;
+  saveSettings({ speedMode: e.target.value });
+  if (myPos) { updateAutoSpeed(); if (antiRadarOn) updateAntiRadar(); }
+});
+
+function setTrackingUi() {
+  document.getElementById("liveDot").classList.toggle("on", tracking);
+  document.getElementById("liveStatus").textContent = tracking ? "Jonli kuzatuv yoqiq — joylashuv kuzatilmoqda" : "Jonli kuzatuv o‘chirilgan";
+  const btn = document.getElementById("trackBtn");
+  btn.textContent = tracking ? "Kuzatuvni to‘xtatish" : "Jonli kuzatuvni yoqish";
+  btn.classList.toggle("on", tracking);
+  document.getElementById("locateBtn").classList.toggle("active", tracking);
+}
+
+function toggleTracking() {
+  if (tracking) {
+    navigator.geolocation.clearWatch(watchId); watchId = null; tracking = false;
+    setTrackingUi(); toast("Jonli kuzatuv to‘xtatildi. Oxirgi joyingiz xaritada qoldi.");
+    return;
+  }
+  if (!navigator.geolocation) return toast("Gejoylashuv bu brauzerda mavjud emas.");
+  if (!window.isSecureContext) return toast("Jonli joylashuv faqat localhost yoki HTTPSda ishlaydi. Saytni http://localhost:8000 orqali oching.");
+  tracking = true; setTrackingUi();
+  toast("Jonli kuzatuv yoqildi — joylashuvingiz jonli ko‘rsatiladi.");
+  watchId = navigator.geolocation.watchPosition(onPosition, () => {
+    toast("Joylashuv aniqlanmadi: brauzerda ruxsat bering va GPSni yoqing.");
+    if (tracking) toggleTracking();
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+}
+
+document.getElementById("trackBtn").addEventListener("click", toggleTracking);
+document.getElementById("locateBtn2").addEventListener("click", toggleTracking);
+document.getElementById("locateBtn").addEventListener("click", () => {
+  if (tracking && myPos) {
+    if (mode3d && map3d) map3d.flyTo({ center: [myPos.lng, myPos.lat], zoom: Math.max(map3d.getZoom(), 15) });
+    else map.flyTo([myPos.lat, myPos.lng], Math.max(map.getZoom(), 15), { duration: .8 });
+  } else toggleTracking();
+});
+document.getElementById("resetViewBtn").addEventListener("click", () => {
+  if (mode3d && map3d) map3d.flyTo({ center: [KOKAND[1], KOKAND[0]], zoom: 16, pitch: 58, bearing: -18 });
+  else map.flyTo(KOKAND, 13, { duration: 0.8 });
+});
+map.on("dragstart", () => { if (tracking) document.getElementById("followToggle").checked = false; });
+
+// ---------- Aylanib o'tish marshruti (OSRM, bepul, kalitsiz) ----------
+async function fetchOsrmRoute(waypoints) {
+  const coords = waypoints.map(p => `${p.lng},${p.lat}`).join(";");
+  const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`);
+  const data = await res.json();
+  if (data.code !== "Ok" || !data.routes?.length) throw new Error("Marshrut topilmadi");
+  const route = data.routes[0];
+  return {
+    distance: route.distance, duration: route.duration,
+    latlngs: route.geometry.coordinates.map(c => [c[1], c[0]]),
+    steps: (route.legs || []).flatMap(l => l.steps || []),
+  };
+}
+
+function clearRoute() {
+  routeLayer.clearLayers();
+  currentRouteCoords = null;
+  document.getElementById("routePanel").classList.add("hidden");
+  try { if (map3d && map3d.getSource("bypass-route")) map3d.getSource("bypass-route").setData({ type: "FeatureCollection", features: [] }); } catch (_) {}
+}
+
+async function computeBypass(report) {
+  if (!myPos) {
+    toast("Avval “Jonli kuzatuvni yoqish” bilan o‘z joylashuvingizni yoqing.");
+    if (!tracking) toggleTracking();
+    return;
+  }
+  const origin = { lat: myPos.lat, lng: myPos.lng };
+  const gai = { lat: report.lat, lng: report.lng };
+  const distToGai = haversineM(origin, gai);
+  const brg = bearingDeg(origin, gai);
+  const beyond = destPoint(gai, brg, 600);
+  const vias = [destPoint(gai, (brg + 90) % 360, BYPASS_OFFSET), destPoint(gai, (brg + 270) % 360, BYPASS_OFFSET)];
+
+  toast("Aylanib o‘tish yo‘li hisoblanmoqda…");
+  const settled = await Promise.allSettled(vias.map(via => fetchOsrmRoute([origin, via, beyond])));
+  const ok = settled.filter(s => s.status === "fulfilled").map(s => s.value).sort((a, b) => a.duration - b.duration);
+
+  clearRoute();
+  L.circle([gai.lat, gai.lng], { radius: 150, color:"#dc2626", weight:2, dashArray:"5 5", fillColor:"#ef4444", fillOpacity:.12 }).addTo(routeLayer)
+    .bindPopup(`GAI hududi: ${esc(report.title)}`);
+
+  let info, detail;
+  if (ok.length) {
+    const best = ok[0];
+    currentRouteCoords = best.latlngs;
+    L.polyline(best.latlngs, { color:"#ffffff", weight:11, opacity:.85 }).addTo(routeLayer);
+    L.polyline(best.latlngs, { color:"#16a34a", weight:6, opacity:.95 }).addTo(routeLayer);
+    info = `${report.title} ni chetlab: ${formatDist(best.distance)} · ~${formatDur(best.duration)}`;
+    detail = `To‘g‘ri yo‘l taxminan ${formatDist(distToGai + 600)} edi. Yashil chiziq — chetlab o‘tish yo‘li (GAI joyidan ~${BYPASS_OFFSET} m chetda). Qizil doira — GAI hududi.`;
+  } else {
+    const sideBack = destPoint(destPoint(gai, (brg + 180) % 360, 250), (brg + 90) % 360, BYPASS_OFFSET);
+    const sideFront = destPoint(destPoint(gai, brg, 250), (brg + 90) % 360, BYPASS_OFFSET);
+    const pts = [[origin.lat, origin.lng], [sideBack.lat, sideBack.lng], [vias[0].lat, vias[0].lng], [sideFront.lat, sideFront.lng], [beyond.lat, beyond.lng]];
+    currentRouteCoords = pts;
+    L.polyline(pts, { color:"#16a34a", weight:5, dashArray:"8 8", opacity:.95 }).addTo(routeLayer);
+    info = `${report.title} uchun taxminiy aylanib o‘tish chizig‘i`;
+    detail = "Marshrut dvigateli bu hudud uchun javob bermadi — chiziq GAI atrofidan taxminiy chetlab o‘tishni ko‘rsatadi. Yo‘lda belgilar va haqiqiy ko‘chalarni kuzating.";
+  }
+  L.marker([beyond.lat, beyond.lng], { icon: L.divIcon({ className:"route-end-label", html:"GAI dan keyin", iconSize:[104,24], iconAnchor:[52,12] }) }).addTo(routeLayer);
+
+  document.getElementById("routeInfo").textContent = info;
+  document.getElementById("routeDetail").textContent = detail;
+  document.getElementById("routePanel").classList.remove("hidden");
+  if (currentRouteCoords) {
+    if (mode3d && map3d) {
+      drawRoute3D();
+      const b = new maplibregl.LngLatBounds();
+      currentRouteCoords.forEach(c => b.extend([c[1], c[0]]));
+      map3d.fitBounds(b, { padding: 60, duration: 800 });
+    } else map.flyToBounds(L.latLngBounds(currentRouteCoords).pad(0.15), { duration: .8 });
+  }
+  if (map3d) drawRoute3D();
+  toast("Aylanib o‘tish yo‘li xaritada ko‘rsatildi.");
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-bypass]");
+  if (!b) return;
+  const r = reports.find(x => x.id === b.dataset.bypass);
+  if (r) { map.closePopup(); computeBypass(r); }
+});
+document.getElementById("bypassBtn").addEventListener("click", () => { if (currentAlertReport) computeBypass(currentAlertReport); });
+document.getElementById("dismissAlert").addEventListener("click", () => document.getElementById("proximityAlert").classList.add("hidden"));
+document.getElementById("clearRouteBtn").addEventListener("click", clearRoute);
+document.getElementById("closeRouteBtn").addEventListener("click", clearRoute);
+document.getElementById("fitRouteBtn").addEventListener("click", () => {
+  if (!currentRouteCoords) return;
+  if (mode3d && map3d) {
+    const b = new maplibregl.LngLatBounds();
+    currentRouteCoords.forEach(c => b.extend([c[1], c[0]]));
+    map3d.fitBounds(b, { padding: 60, duration: 800 });
+  } else map.flyToBounds(L.latLngBounds(currentRouteCoords).pad(0.15), { duration: .8 });
+});
+
+// ---------- Qidiruv (ro'yxat + Nominatim, bepul OSM qidiruvi) ----------
+const searchInput = document.getElementById("searchInput");
+const searchResults = document.getElementById("searchResults");
+let searchTimer = null;
+searchInput.addEventListener("input", () => {
+  const q = searchInput.value.trim();
+  listQuery = q.toLowerCase();
+  renderMarkers(); renderList();
+  clearTimeout(searchTimer);
+  if (q.length < 3) { searchResults.classList.add("hidden"); return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&viewbox=70.85,40.60,71.04,40.47&bounded=1&q=${encodeURIComponent(q + ", Qo‘qon")}`;
+      const res = await fetch(url, { headers: { "Accept-Language": "uz" } });
+      const data = await res.json();
+      if (!data.length) { searchResults.classList.add("hidden"); return; }
+      searchResults.innerHTML = data.map((p, i) =>
+        `<button data-i="${i}">${esc(p.display_name.split(",").slice(0, 3).join(","))}<small>${esc(p.type || p.class || "")}</small></button>`).join("");
+      searchResults.classList.remove("hidden");
+      searchResults.querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => {
+        const p = data[+btn.dataset.i];
+        if (mode3d && map3d) map3d.flyTo({ center: [+p.lon, +p.lat], zoom: 16, duration: 900 });
+        else map.flyTo([+p.lat, +p.lon], 16, { duration: 0.9 });
+        searchResults.classList.add("hidden");
+      }));
+    } catch (_) { searchResults.classList.add("hidden"); }
+  }, 450);
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest(".searchbox")) searchResults.classList.add("hidden");
+});
+
+// Mobil menyu
+document.getElementById("menuBtn").addEventListener("click", () =>
+  document.getElementById("sidebar").classList.toggle("open"));
+
+// ---------- Toast ----------
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+// ---------- Tungi rejim ----------
+function isNight() { return document.documentElement.classList.contains("night"); }
+function syncNightTiles() {
+  try { map.getContainer().classList.toggle("satellite-base", map.hasLayer(satellite)); } catch (_) {}
+}
+function addBuildings3D() {
+  if (!map3d) return;
+  try {
+    if (!map3d.getLayer("buildings-3d")) {
+      const firstSymbol = map3d.getStyle().layers.find(l => l.type === "symbol")?.id;
+      map3d.addLayer({
+        id: "buildings-3d", type: "fill-extrusion", source: "openmaptiles", "source-layer": "building",
+        minzoom: 14, filter: ["!", ["has", "hide_3d"]],
+        paint: {
+          "fill-extrusion-base": ["get", "render_min_height"],
+          "fill-extrusion-color": isNight() ? "hsl(220,18%,55%)" : "hsl(32,14%,70%)",
+          "fill-extrusion-height": ["get", "render_height"],
+          "fill-extrusion-opacity": 0.92,
+        },
+      }, firstSymbol);
+    }
+  } catch (e) { console.warn("3D binolar qatlami:", e); }
+}
+function setNight(on, announce = true) {
+  document.documentElement.classList.toggle("night", on);
+  saveSettings({ night: on });
+  const btn = document.getElementById("nightBtn");
+  if (btn) btn.title = on ? "Kunduzgi rejim" : "Tungi rejim";
+  syncNightTiles();
+  if (map3d) {
+    map3d.setStyle(on ? "https://tiles.openfreemap.org/styles/fiord" : "https://tiles.openfreemap.org/styles/positron");
+    map3d.once("style.load", () => { addBuildings3D(); drawRoute3D(); drawNav3D(); });
+  }
+  if (announce) toast(on ? "Tungi rejim yoqildi" : "Kunduzgi rejim yoqildi");
+}
+document.getElementById("nightBtn").addEventListener("click", () => setNight(!isNight()));
+
+// ---------- 3D rejim (MapLibre GL + OpenFreeMap, kalitsiz) ----------
+function initMap3D() {
+  if (map3d || !window.maplibregl) return;
+  const c = map.getCenter();
+  const zp = parseFloat(new URLSearchParams(location.search).get("z"));
+  map3d = new maplibregl.Map({
+    container: "map3d",
+    style: isNight() ? "https://tiles.openfreemap.org/styles/fiord" : "https://tiles.openfreemap.org/styles/positron",
+    center: [c.lng, c.lat],
+    zoom: Number.isFinite(zp) ? zp : Math.max(map.getZoom(), 16),
+    pitch: 58, bearing: -18, maxPitch: 70, attributionControl: false,
+  });
+  map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "top-left");
+  map3d.on("load", () => {
+    addBuildings3D();
+    renderMarkers3D(); drawRoute3D(); drawNav3D(); syncUser3D();
+  });
+  renderMarkers3D();
+}
+
+function renderMarkers3D() {
+  if (!map3d) return;
+  Object.values(map3dMarkers).forEach(m => m.remove());
+  map3dMarkers = {};
+  visibleReports().forEach(r => {
+    const el = document.createElement("div");
+    el.className = `gai-pin-wrap${isActive(r) ? " is-active" : " is-old"}`;
+    el.innerHTML = `<div class="gai-marker m-${r.type}">${ICONS[r.type] || ICONS.post}</div>`;
+    map3dMarkers[r.id] = new maplibregl.Marker({ element: el, anchor: "bottom" })
+      .setLngLat([r.lng, r.lat])
+      .setPopup(new maplibregl.Popup({ offset: 28, closeButton: true }).setHTML(popupHtml(r)))
+      .addTo(map3d);
+  });
+}
+
+function syncUser3D() {
+  if (!map3d || !myPos) return;
+  if (!map3dUserMarker) {
+    map3dUserEl = document.createElement("div");
+    map3dUserEl.className = "user-wrap";
+    map3dUserEl.innerHTML = `<svg class="user-arrow" viewBox="0 0 24 24"><path d="M12 1.8 L20 21 L12 16.4 L4 21 Z" fill="#1e4ed8" stroke="#fff" stroke-width="1.4"/></svg>`;
+    map3dUserMarker = new maplibregl.Marker({ element: map3dUserEl, anchor: "center" })
+      .setLngLat([myPos.lng, myPos.lat]).addTo(map3d);
+  } else {
+    map3dUserMarker.setLngLat([myPos.lng, myPos.lat]);
+  }
+  const svg = map3dUserEl.querySelector("svg");
+  if (svg) svg.style.transform = `rotate(${myPos.heading ?? 45}deg)`;
+}
+
+function drawRoute3D() {
+  if (!map3d || !currentRouteCoords || !currentRouteCoords.length) return;
+  const data = { type: "Feature", geometry: { type: "LineString", coordinates: currentRouteCoords.map(c => [c[1], c[0]]) } };
+  const apply = () => {
+    if (!map3d.getSource("bypass-route")) {
+      map3d.addSource("bypass-route", { type: "geojson", data });
+      map3d.addLayer({ id: "bypass-route-casing", type: "line", source: "bypass-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 11, "line-opacity": .85 } });
+      map3d.addLayer({ id: "bypass-route-line", type: "line", source: "bypass-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#16a34a", "line-width": 6, "line-opacity": .95 } });
+    } else map3d.getSource("bypass-route").setData(data);
+  };
+  if (map3d.isStyleLoaded()) apply(); else map3d.once("load", apply);
+}
+
+function setMode3D(on) {
+  if (on && !window.maplibregl) return toast("3D xarita yuklanmadi — internet aloqasini tekshirib, qayta oching.");
+  mode3d = on;
+  saveSettings({ mode3d: on });
+  const btn = document.getElementById("toggle3dBtn");
+  btn.classList.toggle("active", on);
+  btn.title = on ? "2D xaritaga qaytish" : "3D xarita: binolar";
+  document.getElementById("map").classList.toggle("hidden", on);
+  document.getElementById("map3d").classList.toggle("hidden", !on);
+  if (on) {
+    const c = map.getCenter();
+    if (!map3d) initMap3D();
+    else { map3d.resize(); map3d.jumpTo({ center: [c.lng, c.lat], zoom: Math.max(map3d.getZoom(), map.getZoom()), pitch: map3d.getPitch() || 58 }); }
+    renderMarkers3D(); drawRoute3D(); syncUser3D();
+    toast("3D rejim: binolar ko‘tarilgan. Xaritani sichqoncha bilan aylantiring, Ctrl+scroll — masshtab.");
+  } else {
+    setTimeout(() => map.invalidateSize(), 60);
+    if (map3d) { const c = map3d.getCenter(); map.setView([c.lat, c.lng], Math.round(map3d.getZoom()), { animate: false }); }
+  }
+}
+document.getElementById("toggle3dBtn").addEventListener("click", () => setMode3D(!mode3d));
+
+// ---------- A→B marshrut (OSRM) va yo'ldagi GAI ni chetlab o'tish ----------
+const navLayer = L.layerGroup().addTo(map);
+let navOrigin = null, navDest = null, navCoords = null;
+
+async function geocodePlace(q) {
+  const qq = /qo‘qon|qo'qon|коканд/i.test(q) ? q : q + ", Qo‘qon";
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&viewbox=70.80,40.62,71.08,40.44&bounded=1&q=${encodeURIComponent(qq)}`;
+  const res = await fetch(url, { headers: { "Accept-Language": "uz" } });
+  const d = await res.json();
+  if (!d.length) return null;
+  return { lat: +d[0].lat, lng: +d[0].lon, name: d[0].display_name.split(",").slice(0, 2).join(",") };
+}
+function parseCoordsText(txt) {
+  const m = String(txt || "").trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  return (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) ? { lat, lng, name: txt.trim() } : null;
+}
+async function resolveNavPoint(txt, isFrom) {
+  const t = (txt || "").trim();
+  if (isFrom && (!t || /joylashuv/i.test(t))) {
+    if (myPos) return { lat: myPos.lat, lng: myPos.lng, name: "Mening joylashuvim" };
+    toast("Avval “Jonli kuzatuvni yoqish”ni bosing yoki joyni yozing.");
+    return null;
+  }
+  const pc = parseCoordsText(t);
+  if (pc) return pc;
+  if (!t) { toast("Manzilni yozing."); return null; }
+  const g = await geocodePlace(t);
+  if (!g) toast(`Topilmadi: ${t}`);
+  return g;
+}
+function stepText(step) {
+  const bann = step.bannerInstructions?.[0]?.primary?.text;
+  if (bann) return bann;
+  const man = step.maneuver || {}, name = step.name && step.name !== " " ? step.name : "";
+  const dirs = { left: "Chapga buriling", right: "O‘ngga buriling", "slight left": "Bir oz chapga buriling", "slight right": "Bir oz o‘ngga buriling", "sharp left": "Keskin chapga buriling", "sharp right": "Keskin o‘ngga buriling", uturn: "Orqaga qayriling", straight: "To‘g‘ri davom eting" };
+  if (man.type === "depart") return `Boshlanish${name ? ": " + name : ""}`;
+  if (man.type === "arrive") return "Manzilga yetib keldingiz";
+  if (man.type === "roundabout" || man.type === "rotary") return `Aylanma harakatdan ${man.exit || ""}-chiqish${name ? " — " + name : ""}`;
+  if (dirs[man.modifier || ""]) return dirs[man.modifier] + (name ? " — " + name : "");
+  return name || "Davom eting";
+}
+function routeBearingAt(coords, target) {
+  let bestI = 0, bestD = Infinity;
+  coords.forEach((c, i) => { const d = haversineM({ lat: c[0], lng: c[1] }, target); if (d < bestD) { bestD = d; bestI = i; } });
+  const a = coords[Math.max(0, bestI - 2)], b = coords[Math.min(coords.length - 1, bestI + 2)];
+  return bearingDeg({ lat: a[0], lng: a[1] }, { lat: b[0], lng: b[1] });
+}
+function gaiOnRoute(coords) {
+  const hits = [];
+  reports.forEach(r => {
+    let bestD = Infinity, bestI = -1;
+    coords.forEach((c, i) => { const d = haversineM({ lat: c[0], lng: c[1] }, r); if (d < bestD) { bestD = d; bestI = i; } });
+    if (bestD <= 250) hits.push({ report: r, dist: bestD, index: bestI });
+  });
+  return hits.sort((a, b) => a.index - b.index);
+}
+function drawNav3D() {
+  if (!map3d || !navCoords?.length) return;
+  const data = { type: "Feature", geometry: { type: "LineString", coordinates: navCoords.map(c => [c[1], c[0]]) } };
+  const apply = () => {
+    if (!map3d.getSource("nav-route")) {
+      map3d.addSource("nav-route", { type: "geojson", data });
+      map3d.addLayer({ id: "nav-route-casing", type: "line", source: "nav-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 11, "line-opacity": .85 } });
+      map3d.addLayer({ id: "nav-route-line", type: "line", source: "nav-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#2563eb", "line-width": 6, "line-opacity": .95 } });
+    } else map3d.getSource("nav-route").setData(data);
+  };
+  if (map3d.isStyleLoaded()) apply(); else map3d.once("load", apply);
+}
+function drawNavRoute() {
+  navLayer.clearLayers();
+  if (!navCoords) return;
+  L.polyline(navCoords, { color: "#ffffff", weight: 11, opacity: .85 }).addTo(navLayer);
+  L.polyline(navCoords, { color: "#2563eb", weight: 6, opacity: .95 }).addTo(navLayer);
+  L.circleMarker(navCoords[0], { radius: 8, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 }).bindPopup("Boshlanish: " + esc(navOrigin?.name || "")).addTo(navLayer);
+  L.circleMarker(navCoords[navCoords.length - 1], { radius: 8, color: "#fff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 }).bindPopup("Manzil: " + esc(navDest?.name || "")).addTo(navLayer);
+  if (map3d) drawNav3D();
+}
+function clearNavRoute() {
+  navCoords = null; navLayer.clearLayers();
+  try { if (map3d && map3d.getSource("nav-route")) map3d.getSource("nav-route").setData({ type: "FeatureCollection", features: [] }); } catch (_) {}
+  document.getElementById("navResult").classList.add("hidden");
+  document.getElementById("navClearBtn").classList.add("hidden");
+}
+async function buildNavRoute(avoidReport = null) {
+  if (!navOrigin || !navDest) return;
+  const btn = document.getElementById("navGoBtn");
+  btn.disabled = true; const oldTxt = btn.textContent; btn.textContent = "Hisoblanmoqda…";
+  try {
+    let route;
+    if (avoidReport) {
+      const gai = { lat: avoidReport.lat, lng: avoidReport.lng };
+      const brg = routeBearingAt(navCoords || [navOrigin, navDest], gai);
+      const vias = [destPoint(gai, (brg + 90) % 360, 180), destPoint(gai, (brg + 270) % 360, 180)];
+      const settled = await Promise.allSettled(vias.map(v => fetchOsrmRoute([navOrigin, v, navDest])));
+      const ok = settled.filter(s => s.status === "fulfilled").map(s => s.value).sort((a, b) => a.duration - b.duration);
+      if (!ok.length) { toast("Chetlab o‘tish marshruti topilmadi."); return; }
+      route = ok[0];
+    } else route = await fetchOsrmRoute([navOrigin, navDest]);
+    navCoords = route.latlngs;
+    drawNavRoute();
+    document.getElementById("navResult").classList.remove("hidden");
+    document.getElementById("navClearBtn").classList.remove("hidden");
+    document.getElementById("navInfo").textContent =
+      `${navOrigin.name || "A"} → ${navDest.name || "B"}: ${formatDist(route.distance)} · ~${formatDur(route.duration)}${avoidReport ? " · GAI chetlab o‘tilgan" : ""}`;
+    document.getElementById("navSteps").innerHTML = (route.steps || []).map((s, idx, arr) => {
+      const txt = (s.maneuver?.type === "arrive" && idx < arr.length - 1) ? "Chetlab o‘tish nuqtasi" : stepText(s);
+      return `<li>${esc(txt)}${s.distance >= 50 ? ` <span class="step-dist">(${formatDist(s.distance)})</span>` : ""}</li>`;
+    }).join("");
+    const warnEl = document.getElementById("navGaiWarn");
+    if (avoidReport) {
+      warnEl.innerHTML = `Chetlab o‘tish qurildi: <b>${esc(avoidReport.title)}</b> atrofidan ~180 m chetda o‘tadi.`;
+      warnEl.classList.remove("hidden");
+    } else {
+      const hits = gaiOnRoute(navCoords);
+      if (hits.length) {
+        warnEl.innerHTML = hits.map(h => `Yo‘lda GAI: <b>${esc(h.report.title)}</b> — marshrutdan ${formatDist(h.dist)} narida`).join("<br>") +
+          `<br><button type="button" id="navAvoidBtn">Birinchisini chetlab o‘tish</button>`;
+        warnEl.classList.remove("hidden");
+        document.getElementById("navAvoidBtn").addEventListener("click", () => buildNavRoute(hits[0].report));
+      } else warnEl.classList.add("hidden");
+    }
+    if (mode3d && map3d) {
+      const b = new maplibregl.LngLatBounds();
+      navCoords.forEach(c => b.extend([c[1], c[0]]));
+      map3d.fitBounds(b, { padding: 50, duration: 800 });
+    } else map.flyToBounds(L.latLngBounds(navCoords).pad(0.12), { duration: .8 });
+  } catch (_) {
+    toast("Marshrut qurilmadi: manzillarni tekshirib qayta urinib ko‘ring.");
+  } finally {
+    btn.disabled = false; btn.textContent = oldTxt;
+  }
+}
+document.getElementById("navGoBtn").addEventListener("click", async () => {
+  navOrigin = await resolveNavPoint(document.getElementById("navFrom").value, true);
+  if (!navOrigin) return;
+  navDest = await resolveNavPoint(document.getElementById("navTo").value, false);
+  if (!navDest) return;
+  buildNavRoute(null);
+});
+document.getElementById("navFromMe").addEventListener("click", () => {
+  if (myPos) { document.getElementById("navFrom").value = "Mening joylashuvim"; }
+  else { toast("Avval jonli kuzatuvni yoqing."); if (!tracking) toggleTracking(); }
+});
+document.getElementById("navClearBtn").addEventListener("click", clearNavRoute);
+
+// ---------- To'liq ekran va havola ulashish ----------
+document.getElementById("fsBtn").addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.querySelector(".map-wrap").requestFullscreen();
+  } catch (_) { toast("To‘liq ekran bu brauzerda mavjud emas."); }
+});
+document.addEventListener("fullscreenchange", () => setTimeout(() => { map.invalidateSize(); if (map3d) map3d.resize(); }, 80));
+document.getElementById("shareBtn").addEventListener("click", async () => {
+  const c = (mode3d && map3d) ? map3d.getCenter() : map.getCenter();
+  const z = Math.round((mode3d && map3d) ? map3d.getZoom() : map.getZoom());
+  const url = `${location.origin}${location.pathname}?lat=${c.lat.toFixed(5)}&lng=${c.lng.toFixed(5)}&z=${z}`;
+  try { await navigator.clipboard.writeText(url); toast("Havola nusxalandi."); }
+  catch (_) { toast(url); }
+});
+
+// ---------- Boshlash (sozlamalar tiklanadi) ----------
+if (appSettings.filter) {
+  activeFilter = appSettings.filter;
+  document.querySelectorAll("#filters .chip").forEach(c => c.classList.toggle("active", c.dataset.filter === activeFilter));
+}
+document.getElementById("followToggle").checked = appSettings.follow !== false;
+document.getElementById("followToggle").addEventListener("change", e => saveSettings({ follow: e.target.checked }));
+document.getElementById("soundToggle").checked = appSettings.sound !== false;
+document.getElementById("soundToggle").addEventListener("change", e => saveSettings({ sound: e.target.checked }));
+document.getElementById("voiceToggle").checked = !!appSettings.voice;
+document.getElementById("voiceToggle").addEventListener("change", e => saveSettings({ voice: e.target.checked }));
+if (appSettings.speedMode) {
+  document.getElementById("speedLimitSelect").value = appSettings.speedMode;
+  manualSpeedLimit = appSettings.speedMode === "auto" ? null : +appSettings.speedMode;
+}
+renderMarkers();
+renderList();
+loadSpeedDb();
+syncFromServer();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  navigator.serviceWorker.register("service-worker.js").catch(() => {});
+}
+if (appSettings.antiRadar) {
+  const tgl = document.getElementById("antiRadarToggle");
+  tgl.checked = true;
+  tgl.dispatchEvent(new Event("change"));
+}
+if (appSettings.night) setNight(true, false);
+syncNightTiles();
+if (appSettings.mode3d || new URLSearchParams(location.search).has("3d")) setMode3D(true);
+

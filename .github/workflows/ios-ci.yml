@@ -1,0 +1,109 @@
+name: iOS build (unsigned simulator)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "www/**"
+      - "index.html"
+      - "app.js"
+      - "styles.css"
+      - "data.js"
+      - "config.js"
+      - "speed_limits.json"
+      - "capacitor.config.json"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - "backend/**"
+      - ".github/workflows/ios-ci.yml"
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust backend (simulator simulator ichidan localhost orqali ulana oladi)
+        run: cargo build --release --manifest-path backend/Cargo.toml
+
+      - name: Start backend for simulator test
+        run: |
+          mkdir -p "$RUNNER_TEMP/qoqonim-data"
+          PORT=8000 STATIC_DIR="$GITHUB_WORKSPACE" DATA_FILE="$RUNNER_TEMP/qoqonim-data/reports.json" \
+            nohup backend/target/release/qoqonim-backend > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8000/api/health >/dev/null 2>&1; then echo "backend up"; cat "$RUNNER_TEMP/backend.log"; exit 0; fi
+            sleep 1
+          done
+          echo "backend did not start"; cat "$RUNNER_TEMP/backend.log"; exit 1
+
+      - name: Prepare web content (simulator uchun 127.0.0.1 backend manzili)
+        run: |
+          npm ci
+          QOQONIM_API_BASE=http://127.0.0.1:8000 ./scripts/prepare-www.sh
+          npx cap sync ios
+
+      - name: Build iOS app (unsigned, simulator)
+        run: |
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -target App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tail -20
+          find "$RUNNER_TEMP/DerivedData" -name "*.app" -maxdepth 6
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData" -name "*.app" -maxdepth 6 | head -1)
+          echo "APP_PATH=$APP_PATH"
+          ls -la "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP" && ditto -c -k --sequesterRsrc --keepParent Payload QoQonim-unsigned.ipa
+          ls -lh "$RUNNER_TEMP/QoQonim-unsigned.ipa"
+
+      - name: Boot simulator, install and launch app
+        run: |
+          UDID=$(python3 - <<'PY'
+          import json, subprocess, sys
+          out = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(out)
+          candidates = []
+          for runtime, devices in data["devices"].items():
+              if any(k in runtime for k in ("iOS", "iOS-")):
+                  for d in devices:
+                      if d["deviceTypeIdentifier"].startswith("com.apple.CoreSimulator.SimDeviceType.iPhone"):
+                          candidates.append((runtime, d["udid"], d["name"]))
+          candidates.sort()
+          print(candidates[-1][1] if candidates else "")
+          PY
+          )
+          echo "Simulator UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData" -name "*.app" -maxdepth 6 | head -1)
+          xcrun simctl install "$UDID" "$APP_PATH"
+          xcrun simctl launch "$UDID" uz.qoqonim.app
+          sleep 15
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/ios-launch.png" || true
+          ls -lh "$RUNNER_TEMP/ios-launch.png" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qoqonim-ios-unsigned
+          path: |
+            ${{ runner.temp }}/QoQonim-unsigned.ipa
+            ${{ runner.temp }}/ios-launch.png
+          if-no-files-found: warn

@@ -1,0 +1,10 @@
+node_modules/
+www/
+backend/target/
+backend/data/
+android/app/build/
+android/build/
+android/.gradle/
+ios/App/Pods/
+android-screen*.png
+*.apk

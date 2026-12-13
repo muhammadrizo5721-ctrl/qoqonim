@@ -1,0 +1,292 @@
+:root{
+  --blue:#1e4ed8; --blue-dark:#0f2a52; --amber:#f59e0b; --red:#ef4444; --violet:#8b5cf6;
+  --bg:#f1f5f9; --card:#fff; --text:#0f172a; --muted:#64748b; --line:#e2e8f0;
+  --radius:14px; --shadow:0 10px 30px rgba(15,42,82,.18);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--text);background:var(--bg)}
+button,input,textarea{font:inherit}
+.hidden{display:none!important}
+
+/* Header */
+.topbar{height:66px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--blue-dark);color:#fff;position:relative;z-index:1200}
+.brand{display:flex;align-items:center;gap:10px;min-width:max-content}
+.logo{width:40px;height:40px;border-radius:50%;background:var(--blue);border:2px solid #fff3;display:grid;place-items:center;font-weight:800;font-size:20px}
+.brand h1{font-size:19px;margin:0;line-height:1.1}
+.brand p{margin:0;font-size:12px;color:#bfdbfe}
+.searchbox{flex:1;max-width:520px;margin:0 auto;position:relative;display:flex;align-items:center;background:#fff;color:var(--text);border-radius:999px;padding:0 14px;height:42px}
+.searchbox svg{width:18px;height:18px;color:var(--muted);flex:none}
+.searchbox input{border:0;outline:0;flex:1;padding:0 8px;background:none}
+.search-results{position:absolute;top:48px;left:0;right:0;background:#fff;border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.search-results button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:11px 14px;cursor:pointer;font-size:14px}
+.search-results button:hover{background:#eff6ff}
+.search-results small{display:block;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 18px;cursor:pointer;font-weight:600;background:#fff;color:var(--blue-dark)}
+.btn svg{width:17px;height:17px}
+.btn-primary{background:var(--amber);color:#451a03}
+.btn-primary:hover{background:#fbbf24}
+.btn-ghost{background:#eef2f7}
+.btn-icon{background:transparent;border:0;color:inherit;cursor:pointer;font-size:17px;padding:6px}
+.menu-btn{display:none}
+
+/* Layout */
+.layout{display:flex;height:calc(100vh - 66px)}
+.sidebar{width:340px;flex:none;background:var(--card);border-right:1px solid var(--line);overflow-y:auto;padding:16px;z-index:1100}
+.map-wrap{flex:1;position:relative}
+#map{position:absolute;inset:0;z-index:1;background:#dbeafe}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stats div{background:#eff6ff;border-radius:12px;padding:10px;text-align:center}
+.stats strong{display:block;font-size:22px;color:var(--blue-dark)}
+.stats span{font-size:12px;color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;cursor:pointer;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip.active{background:var(--blue-dark);color:#fff;border-color:var(--blue-dark)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.dot.blue{background:var(--blue)} .dot.amber{background:var(--amber)} .dot.red{background:var(--red)} .dot.violet{background:var(--violet)}
+.list-head{display:flex;justify-content:space-between;align-items:center}
+.list-head h2{font-size:16px;margin:4px 0 10px}
+.link-btn{border:0;background:none;color:var(--blue);cursor:pointer;font-size:13px;padding:4px}
+.place-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.place-item{border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;background:#fff}
+.place-item:hover{border-color:#93c5fd;background:#f8fbff}
+.place-item .row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.place-item h3{margin:0;font-size:14px;line-height:1.3}
+.place-item p{margin:5px 0 0;font-size:13px;color:var(--muted);line-height:1.4}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;color:#fff;white-space:nowrap}
+.badge.blue{background:var(--blue)} .badge.amber{background:var(--amber);color:#451a03} .badge.red{background:var(--red)} .badge.violet{background:var(--violet)}
+.meta{display:flex;gap:12px;margin-top:8px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.active-now{color:#15803d;font-weight:700}
+.empty{text-align:center;color:var(--muted);padding:22px 10px;line-height:1.5}
+.legend{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+.legend h3{margin:0 0 8px;font-size:14px}
+.legend p{margin:5px 0;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.disclaimer{font-size:12px;color:var(--muted);line-height:1.55;margin-top:16px}
+
+/* Map controls */
+.map-actions{position:absolute;right:14px;top:14px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.map-btn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.15);color:var(--blue-dark)}
+.map-btn svg{width:21px;height:21px}
+.map-btn:hover{background:#eff6ff}
+.add-hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1000;background:var(--blue-dark);color:#fff;padding:11px 18px;border-radius:999px;font-weight:600;box-shadow:var(--shadow);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{background:var(--blue)}}
+.attribution{position:absolute;right:8px;bottom:6px;z-index:1000;font-size:11px;background:#ffffffcc;padding:3px 8px;border-radius:6px}
+.attribution a{color:var(--blue)}
+
+/* Leaflet marker */
+.gai-marker{border-radius:50% 50% 50% 4px;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35);display:grid;place-items:center}
+.gai-marker svg{transform:rotate(45deg);width:15px;height:15px;color:#fff}
+.gai-marker.m-post{background:var(--blue)} .gai-marker.m-patrol{background:var(--amber)} .gai-marker.m-radar{background:var(--red)} .gai-marker.m-check{background:var(--violet)}
+.user-dot{width:20px;height:20px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px #2563eb55,0 2px 8px rgba(0,0,0,.4)}
+.popup-type{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.popup-note{color:#475569;font-size:13px;line-height:1.45}
+.popup-actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.popup-actions button,.popup-actions a{border:0;border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none}
+.btn-confirm{background:var(--blue-dark);color:#fff}
+.btn-route{background:#eff6ff;color:var(--blue)}
+.btn-delete{background:#fef2f2;color:#b91c1c}
+
+/* Jonli kuzatuv paneli */
+.live-panel{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:13px;margin-bottom:14px}
+.live-head{display:flex;align-items:center;gap:8px;font-size:14px}
+.live-dot{width:11px;height:11px;border-radius:50%;background:#94a3b8;flex:none}
+.live-dot.on{background:#16a34a;box-shadow:0 0 0 0 #16a34a66;animation:livepulse 1.6s infinite}
+@keyframes livepulse{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.live-text{margin:7px 0 0;font-size:12.5px;color:#475569;line-height:1.5}
+.live-text.near{color:#b45309;font-weight:700}
+.live-actions{display:flex;flex-direction:column;gap:9px;margin-top:11px}
+.btn-track{background:#16a34a;color:#fff;justify-content:center}
+.btn-track.on{background:#dc2626}
+.follow-toggle{display:flex;gap:7px;align-items:center;font-size:12.5px;color:#475569;cursor:pointer}
+
+/* Xarita ustidagi ogohlantirish va marshrut */
+.near-pill{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:1000;background:var(--blue-dark);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+.proximity-alert{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1100;width:min(560px,calc(100% - 80px));background:#fff7ed;border:1.5px solid #f59e0b;border-radius:16px;padding:13px 15px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow)}
+.proximity-texts{flex:1;min-width:0}
+.proximity-texts strong{color:#92400e;font-size:15px}
+.proximity-texts p{margin:3px 0 0;font-size:13px;color:#475569;line-height:1.4}
+.btn-bypass{background:var(--amber);color:#451a03;flex:none}
+.btn-bypass:hover{background:#fbbf24}
+.btn-bypass-popup{background:var(--amber);color:#451a03}
+.route-panel{position:absolute;left:14px;bottom:16px;z-index:1100;width:min(340px,calc(100% - 28px));background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:15px 17px;border-top:5px solid #16a34a}
+.route-head{display:flex;justify-content:space-between;align-items:center}
+.route-head h3{margin:0;font-size:16px;color:#14532d}
+.route-info{margin:8px 0 0;font-weight:700;font-size:14px;line-height:1.45}
+.route-detail{margin:5px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
+.route-actions{display:flex;gap:8px;margin-top:12px}
+.map-btn.active{background:#16a34a;color:#fff;border-color:#16a34a}
+.user-wrap{position:relative;width:38px;height:38px}
+.user-arrow{position:absolute;inset:0;width:38px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.route-end-label{background:#16a34a;color:#fff;font-weight:700;font-size:11px;padding:3px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap}
+
+/* Antiradar */
+.antiradar-box{margin-top:13px;border-top:1px dashed #86efac;padding-top:11px}
+.antiradar-toggle{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer;color:#14532d}
+.antiradar-settings{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.antiradar-settings label{font-size:12.5px;color:#475569;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.antiradar-settings select{border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;font-weight:700}
+.anti-hud{position:absolute;right:14px;bottom:34px;z-index:1100;width:min(300px,calc(100% - 28px));background:#0f172aee;color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:14px;align-items:center;box-shadow:var(--shadow);border:3px solid transparent}
+.anti-hud.alarm{border-color:#ef4444;animation:antialarm .7s infinite}
+@keyframes antialarm{50%{border-color:#7f1d1d;background:#450a0aee}}
+.anti-speed-wrap{position:relative;text-align:center;min-width:76px}
+.anti-speed{font-size:46px;font-weight:800;line-height:1;color:#4ade80}
+.anti-speed.over{color:#f87171}
+.anti-speed-unit{font-size:11px;color:#94a3b8;margin-top:2px}
+.anti-limit{position:absolute;top:-4px;right:-6px;width:28px;height:28px;border-radius:50%;background:#fff;color:#dc2626;border:3px solid #dc2626;font-size:11px;font-weight:800;display:grid;place-items:center}
+.anti-right{flex:1;min-width:0}
+.anti-radar-info{font-size:13px;font-weight:700;line-height:1.4}
+.anti-radar-info small{display:block;font-weight:400;color:#cbd5e1;font-size:11.5px}
+.anti-bar{height:8px;background:#334155;border-radius:99px;margin-top:8px;overflow:hidden}
+.anti-bar-fill{height:100%;width:0;background:#22c55e;border-radius:99px;transition:width .4s}
+.anti-warn{margin-top:8px;font-size:12.5px;font-weight:800;color:#fca5a5;line-height:1.35}
+
+/* Xarita ko'rinishini yaxshilash: boshqaruvlar, popup, shahar nomi, klaster, puls */
+.leaflet-container{font-family:inherit;background:#e9eef2;outline:none}
+.leaflet-control-zoom{border:none!important;border-radius:13px;overflow:hidden;box-shadow:0 6px 18px rgba(15,23,42,.22)!important}
+.leaflet-control-zoom a{width:38px!important;height:38px!important;line-height:38px!important;color:var(--blue-dark)!important;border:none!important}
+.leaflet-control-layers{border:none!important;border-radius:14px;box-shadow:0 6px 18px rgba(15,23,42,.22)!important;padding:5px}
+.leaflet-control-layers-expanded{padding:11px 13px;background:#fffffff2}
+.leaflet-control-layers label{font-size:13px;margin-bottom:4px}
+.leaflet-control-scale-line{background:#ffffffb8;border:1px solid #94a3b8;border-top:none;color:#334155;font-size:11px;font-weight:600;padding:2px 6px;border-radius:0 0 8px 8px;backdrop-filter:blur(3px)}
+.leaflet-popup-content-wrapper{border-radius:16px;box-shadow:0 12px 32px rgba(15,23,42,.28)!important}
+.leaflet-popup-content{margin:15px 17px;font-family:inherit;line-height:1.45;min-width:210px}
+.leaflet-popup-tip{box-shadow:none}
+.leaflet-popup-close-button{color:#64748b!important;font-size:17px!important;top:8px!important;right:10px!important}
+.city-label{background:transparent!important;border:none!important;box-shadow:none!important;font-size:23px;font-weight:800;letter-spacing:.30em;text-indent:.30em;color:#334155;opacity:.34;text-shadow:0 1px 0 #ffffff99;pointer-events:none}
+.city-label:before{display:none!important}
+.map-zoom-high .city-label{display:none!important}
+.gai-pin-wrap{position:relative;width:34px;height:38px;display:grid;place-items:center}
+.gai-pin-wrap .gai-marker{width:30px;height:30px}
+.gai-pin-wrap.is-old .gai-marker{opacity:.78;filter:saturate(.65)}
+.gai-pin-wrap.is-active::after{content:"";position:absolute;top:1px;left:50%;width:30px;height:30px;margin-left:-15px;border-radius:50%;border:2px solid #2563eb;animation:pinping 1.8s ease-out infinite;pointer-events:none}
+@keyframes pinping{0%{transform:scale(.55);opacity:.75}80%{transform:scale(1.55);opacity:0}100%{opacity:0}}
+.marker-cluster{background:rgba(30,78,216,.38)!important}
+.marker-cluster div{background:var(--blue)!important;color:#fff!important;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.3)}
+.attribution{max-width:46vw;text-align:right;line-height:1.35}
+
+/* 3D xarita (MapLibre) */
+#map3d{position:absolute;inset:0;z-index:1;background:#e9eef2}
+.maplibregl-map{font-family:inherit}
+.maplibregl-ctrl-group{border-radius:13px!important;overflow:hidden;box-shadow:0 6px 18px rgba(15,23,42,.22)!important}
+.maplibregl-popup-content{border-radius:16px;padding:14px 16px;box-shadow:0 12px 32px rgba(15,23,42,.28);min-width:210px}
+.maplibregl-popup-close-button{color:#64748b;font-size:17px;top:6px;right:9px}
+.maplibregl-canvas:focus{outline:none}
+
+/* Marshrut paneli */
+.nav-panel{background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:13px;margin-bottom:14px}
+.nav-title{font-size:14px;color:var(--blue-dark);display:block;margin-bottom:9px}
+.nav-panel label{display:block;font-size:12.5px;font-weight:600;color:#475569;margin-bottom:9px}
+.nav-panel input{width:100%;border:1.5px solid var(--line);border-radius:9px;padding:9px 10px;margin-top:4px;background:#fff;font-weight:400}
+.nav-panel input:focus{border-color:var(--blue);outline:none}
+.nav-row{display:flex;gap:7px;align-items:flex-end}
+.nav-row input{flex:1}
+.btn-mini{padding:8px 11px!important;font-size:12px;flex:none}
+.nav-actions{display:flex;gap:8px}
+.nav-actions .btn-track{flex:1;justify-content:center}
+.nav-gai-warn{background:#fff7ed;border:1.5px solid #f59e0b;border-radius:11px;padding:10px 11px;margin-top:11px;font-size:12.5px;line-height:1.5;color:#92400e}
+.nav-gai-warn button{margin-top:8px;background:var(--amber);color:#451a03;border:0;border-radius:999px;padding:8px 13px;font-weight:700;cursor:pointer;font-size:12.5px}
+.nav-steps{margin:11px 0 0;padding-left:22px;font-size:12.5px;line-height:1.55;color:#334155;max-height:240px;overflow-y:auto}
+.nav-steps li{margin-bottom:4px}
+.nav-steps .step-dist{color:var(--muted)}
+.map-wrap:fullscreen{background:#000}
+.map-wrap:-webkit-full-screen{background:#000}
+
+/* ===== Tungi rejim ===== */
+.night-btn{width:42px;height:42px;flex:none;border-radius:50%;background:#ffffff1f;display:grid;place-items:center;color:#dbeafe}
+.night-btn:hover{background:#ffffff33}
+.night .night-btn{background:#f59e0b;color:#451a03}
+.night-btn svg{width:20px;height:20px}
+.night-btn .icon-sun{display:none;color:#fde68a}
+.night .night-btn .icon-moon{display:none}
+.night .night-btn .icon-sun{display:block}
+:root.night{
+  --bg:#0b1120; --card:#101a2e; --text:#e5edf7; --muted:#9fb0c8; --line:#253654;
+}
+.night{background:var(--bg)}
+.night .topbar{background:#0a1526}
+.night .searchbox{background:#182740;color:var(--text)}
+.night input::placeholder{color:#64748b}
+.night .search-results button{background:#16233c;color:var(--text)}
+.night .search-results button:hover{background:#1d3357}
+.night .stats div{background:#16233c}
+.night .stats strong{color:#bfdbfe}
+.night .chip{background:#16233c;color:var(--text);border-color:var(--line)}
+.night .chip.active{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.night .place-item{background:#131f38;border-color:var(--line)}
+.night .place-item:hover{background:#1a2a47;border-color:#2f4a7d}
+.night .place-item p,.night .meta{color:var(--muted)}
+.night .live-panel{background:#0e2a1e;border-color:#166534}
+.night .live-text{color:#a8c5b2}
+.night .follow-toggle{color:var(--muted)}
+.night .antiradar-toggle{color:#86efac}
+.night .antiradar-settings select{background:#16233c;color:var(--text);border-color:var(--line)}
+.night .nav-panel{background:#12233f;border-color:#1e3a5f}
+.night .nav-title{color:#bfdbfe}
+.night .nav-panel label{color:var(--muted)}
+.night .nav-panel input{background:#0d1a30;color:var(--text);border-color:var(--line)}
+.night .nav-steps{color:#cbd5e1}
+.night .btn-ghost{background:#1e293b;color:#dbeafe}
+.night .modal{background:#101a2e;color:var(--text)}
+.night .modal input:not([type=radio]),.night .modal textarea{background:#16233c;color:var(--text);border-color:var(--line)}
+.night .type-card{border-color:var(--line)!important;color:var(--text)}
+.night .coords{color:var(--muted)}
+.night .route-panel{background:#101a2e;border-top-color:#16a34a}
+.night .route-head h3{color:#86efac}
+.night .route-detail{color:var(--muted)}
+.night .proximity-alert{background:#2b1d07;border-color:#d97706}
+.night .proximity-texts strong{color:#fbbf24}
+.night .proximity-texts p{color:#d8c9a3}
+.night .map-btn{background:#16233c;color:#dbeafe;border-color:var(--line)}
+.night .map-btn.active{background:#16a34a;color:#fff}
+.night .attribution{background:#0f172acc;color:#94a3b8}
+.night .attribution a{color:#93c5fd}
+.night .leaflet-control-zoom a{background:#16233c;color:#dbeafe!important}
+.night .leaflet-control-layers{background:#16233cf2;color:var(--text)}
+.night .leaflet-control-scale-line{background:#0f172ab8;color:#cbd5e1;border-color:#64748b}
+.night .leaflet-popup-content-wrapper,.night .maplibregl-popup-content{background:#121e33;color:var(--text)}
+.night .popup-note{color:var(--muted)}
+.night .leaflet-container{background:#0b1120}
+.night .leaflet-tile-pane{filter:invert(0.90) hue-rotate(185deg) saturate(0.65) brightness(0.92) contrast(0.95)}
+.night .leaflet-container.satellite-base .leaflet-tile-pane{filter:brightness(0.60) contrast(1.08) saturate(0.85)}
+.night .city-label{color:#cbd5e1;text-shadow:0 1px 3px #000}
+.night .disclaimer,.night .legend p{color:var(--muted)}
+.night .toast{background:#1d4ed8}
+
+/* Realtime aloqa holati */
+.conn-pill{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);z-index:1000;background:#92400e;color:#fff;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+.conn-pill.on{background:#166534}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2000;display:grid;place-items:center;padding:16px}
+.modal{background:#fff;width:100%;max-width:480px;border-radius:18px;padding:22px;box-shadow:var(--shadow);max-height:92vh;overflow-y:auto}
+.modal-head{display:flex;justify-content:space-between;align-items:center}
+.modal-head h2{margin:0;font-size:20px}
+.coords{color:var(--muted);font-size:13px;margin:6px 0 16px}
+.modal label{display:block;font-weight:600;font-size:14px;margin-bottom:14px}
+.modal input[type=text],.modal input:not([type=radio]),.modal textarea{width:100%;margin-top:7px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-weight:400;outline:none}
+.modal input:focus,.modal textarea:focus{border-color:var(--blue)}
+.type-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
+.type-card{border:1.5px solid var(--line)!important;border-radius:12px;padding:12px;display:flex!important;gap:8px;align-items:center;cursor:pointer;margin:0!important;font-weight:600!important}
+.type-card input{display:none}
+.type-card:has(input:checked){border-color:var(--blue)!important;background:#eff6ff}
+.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:3000;background:var(--blue-dark);color:#fff;padding:13px 20px;border-radius:999px;box-shadow:var(--shadow);font-weight:600;max-width:90vw;text-align:center}
+
+body.adding #map{cursor:crosshair}
+
+@media (max-width:820px){
+  .topbar{gap:8px;padding:0 10px}
+  .brand{min-width:0}
+  .brand p{display:none}
+  .brand h1{font-size:16px}
+  .logo{width:34px;height:34px;font-size:17px;flex:none}
+  .searchbox{min-width:0;height:38px;padding:0 10px}
+  .searchbox input{min-width:0;width:100%}
+  .night-btn{width:38px;height:38px;flex:none}
+  .btn-primary span{display:none}
+  .btn-primary{padding:11px 13px}
+  .menu-btn{display:grid;place-items:center}
+  .sidebar{position:absolute;left:0;right:0;bottom:0;top:auto;width:auto;max-height:62vh;border-radius:18px 18px 0 0;border-top:1px solid var(--line);box-shadow:var(--shadow);transform:translateY(105%);transition:transform .25s}
+  .sidebar.open{transform:none}
+  .layout{position:relative}
+}
