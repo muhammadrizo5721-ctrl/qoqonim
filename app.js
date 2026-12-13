@@ -630,7 +630,12 @@ const SPEED_CENTRE = { lat: 40.5286, lng: 70.9428 };
 const SPEED_X = 111320 * Math.cos(SPEED_CENTRE.lat * Math.PI / 180), SPEED_Y = 110540;
 let speedSegments = null, speedPlaces = [];
 let lastFix = null, smoothedSpeedKmh = null;
-let gpsBest = null; // oxirgi ishonchli (aniqlik <=15m) fix
+let gpsBest = null; // oxirgi ishonchli (aniqlik <=15m) fix — localStorage'da saqlanadi
+try {
+  const savedBest = JSON.parse(localStorage.getItem("qoqonim_gps_best_v1") || "null");
+  if (savedBest && Date.now() - savedBest.time < 7 * 24 * 3600e3) gpsBest = { lat: savedBest.lat, lng: savedBest.lng, accuracy: savedBest.accuracy };
+} catch (_) {}
+function saveGpsBest() { try { localStorage.setItem("qoqonim_gps_best_v1", JSON.stringify({ ...gpsBest, time: Date.now() })); } catch (_) {} }
 let dispPos = null, animFrom = null, animTo = null, animStart = 0, animDur = 1000, gpsRafId = null, smoothHeading = 0, lastAccColor = "", gpsRefreshTimer = null;
 let heading3dMode = false, hudOn = false;
 let antiBeepedKeys = new Set();
@@ -693,9 +698,9 @@ function onPosition(pos) {
       if (gd) { gd.textContent = `Signal zaif (aniqlik ~${Math.round(accNow)} m) — ishonchsiz nuqta tashlab yuborildi`; gd.classList.remove("hidden"); }
       return;
     }
-    if (accNow <= 15) gpsBest = { lat: c.latitude, lng: c.longitude };
+    if (accNow <= 15) gpsBest = { lat: c.latitude, lng: c.longitude, accuracy: accNow }; saveGpsBest();
   } else if (accNow <= 15) {
-    gpsBest = { lat: c.latitude, lng: c.longitude };
+    gpsBest = { lat: c.latitude, lng: c.longitude, accuracy: accNow }; saveGpsBest();
   }
   // Tezlik: GPS speed bo'lmasa, ketma-ket nuqtalardan hisoblab chiqamiz
   const nowTs = Date.now();
@@ -1847,6 +1852,14 @@ document.getElementById("voiceToggle").addEventListener("change", e => saveSetti
 if (appSettings.speedMode) {
   document.getElementById("speedLimitSelect").value = appSettings.speedMode;
   manualSpeedLimit = appSettings.speedMode === "auto" ? null : +appSettings.speedMode;
+}
+if (gpsBest && !myPos) {
+  myPos = { lat: gpsBest.lat, lng: gpsBest.lng, heading: null, accuracy: gpsBest.accuracy, speed: null, speedKmh: 0 };
+  dispPos = { ...myPos }; animFrom = { ...myPos }; animTo = { ...myPos };
+  userMarker = L.marker([myPos.lat, myPos.lng], { icon: userIcon(null) }).bindPopup("Oxirgi aniq joylashuv").addTo(map);
+  accuracyCircle = L.circle([myPos.lat, myPos.lng], { radius: gpsBest.accuracy || 20, color: "#2563eb", weight: 1, fillOpacity: .08 }).addTo(map);
+  const mc = document.getElementById("myCoords");
+  if (mc) mc.textContent = `Oxirgi aniq joy: ${myPos.lat.toFixed(5)}, ${myPos.lng.toFixed(5)} · aniqlik ~${Math.round(gpsBest.accuracy || 0)} m`;
 }
 renderMarkers();
 renderList();
