@@ -117,10 +117,6 @@ map.on("baselayerchange", e => {
 // Qo'qon hududi (taxminiy) va shahar nomi
 L.rectangle([[40.47, 70.86], [40.59, 71.04]],
   { color:"#1e4ed8", weight:2, opacity:.35, dashArray:"8 8", fillColor:"#1e4ed8", fillOpacity:.03 }).addTo(map);
-const cityLabel = L.marker(KOKAND, { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0] }) })
-  .bindTooltip("QO‘QON", { permanent: true, direction: "center", className: "city-label", opacity: 0.32 }).addTo(map);
-function syncCityLabel() { map.getContainer().classList.toggle("map-zoom-high", map.getZoom() >= 15); }
-map.on("zoomend", syncCityLabel); syncCityLabel();
 
 // Markerlar klasteri: yaqin belgilar bitta doira bo'lib ko'rinadi (plugin yuklanmasa — oddiy qatlam)
 // 3D xarita holati (MapLibre)
@@ -504,7 +500,6 @@ function setAdding(on) {
 addBtn.addEventListener("click", () => {
   if (adding) { setAdding(false); return; }
   setAdding(true);
-  toast("Xaritada GAI turgan joyni bosing.");
   if (window.innerWidth <= 820) document.getElementById("sidebar").classList.remove("open");
 });
 
@@ -638,7 +633,6 @@ function onPosition(pos) {
     `Siz: ${myPos.lat.toFixed(5)}, ${myPos.lng.toFixed(5)}${speedTxt} · aniqlik ~${Math.round(c.accuracy || 0)} m`;
 
   const nearEl = document.getElementById("nearestGai");
-  const pill = document.getElementById("nearPill");
   const alertBox = document.getElementById("proximityAlert");
   const nearest = nearestReport(myPos);
 
@@ -648,15 +642,12 @@ function onPosition(pos) {
     nearEl.textContent = `Eng yaqin GAI: ${formatDist(nearest.dist)} — ${nearest.report.title} (${timeAgo(nearest.report.time)})`;
     nearEl.classList.toggle("near", nearest.dist <= WARN_DIST);
     nearEl.classList.remove("hidden");
-    pill.textContent = `GAI ${formatDist(nearest.dist)} oldinda`;
-    pill.classList.toggle("hidden", nearest.dist > ALERT_DIST);
     proximityLine.setLatLngs(nearest.dist <= ALERT_DIST ? [[myPos.lat, myPos.lng], [nearest.report.lat, nearest.report.lng]] : []);
 
     if (nearest.dist <= ALERT_DIST) {
       currentAlertReport = nearest.report;
       document.getElementById("proximityTitle").textContent = nearest.dist <= WARN_DIST ? "Diqqat: GAI juda yaqinda!" : "GAI yaqinlashmoqda";
-      document.getElementById("proximityText").textContent =
-        `${formatDist(nearest.dist)} oldinda — ${nearest.report.title} (${timeAgo(nearest.report.time)}). Aylanib o‘tish yo‘lini ko‘rsataymi?`;
+      document.getElementById("proximityText").textContent = `${formatDist(nearest.dist)} oldinda — ${nearest.report.title}`;
       alertBox.classList.toggle("hidden", alertDismissedId === nearest.report.id);
       if (nearest.dist <= WARN_DIST && !alertedIds.has(nearest.report.id)) {
         alertedIds.add(nearest.report.id);
@@ -985,14 +976,13 @@ async function computeBypass(report) {
   L.circle([gai.lat, gai.lng], { radius: 150, color:"#dc2626", weight:2, dashArray:"5 5", fillColor:"#ef4444", fillOpacity:.12 }).addTo(routeLayer)
     .bindPopup(`GAI hududi: ${esc(report.title)}`);
 
-  let info, detail;
+  let info;
   if (ok.length) {
     const best = ok[0];
     currentRouteCoords = best.latlngs;
     L.polyline(best.latlngs, { color:"#ffffff", weight:11, opacity:.85 }).addTo(routeLayer);
     L.polyline(best.latlngs, { color:"#16a34a", weight:6, opacity:.95 }).addTo(routeLayer);
     info = `${report.title} ni chetlab: ${formatDist(best.distance)} · ~${formatDur(best.duration)}`;
-    detail = `To‘g‘ri yo‘l taxminan ${formatDist(distToGai + 600)} edi. Yashil chiziq — chetlab o‘tish yo‘li (GAI joyidan ~${BYPASS_OFFSET} m chetda). Qizil doira — GAI hududi.`;
   } else {
     const sideBack = destPoint(destPoint(gai, (brg + 180) % 360, 250), (brg + 90) % 360, BYPASS_OFFSET);
     const sideFront = destPoint(destPoint(gai, brg, 250), (brg + 90) % 360, BYPASS_OFFSET);
@@ -1000,12 +990,9 @@ async function computeBypass(report) {
     currentRouteCoords = pts;
     L.polyline(pts, { color:"#16a34a", weight:5, dashArray:"8 8", opacity:.95 }).addTo(routeLayer);
     info = `${report.title} uchun taxminiy aylanib o‘tish chizig‘i`;
-    detail = "Marshrut dvigateli bu hudud uchun javob bermadi — chiziq GAI atrofidan taxminiy chetlab o‘tishni ko‘rsatadi. Yo‘lda belgilar va haqiqiy ko‘chalarni kuzating.";
   }
-  L.marker([beyond.lat, beyond.lng], { icon: L.divIcon({ className:"route-end-label", html:"GAI dan keyin", iconSize:[104,24], iconAnchor:[52,12] }) }).addTo(routeLayer);
 
   document.getElementById("routeInfo").textContent = info;
-  document.getElementById("routeDetail").textContent = detail;
   document.getElementById("routePanel").classList.remove("hidden");
   if (currentRouteCoords) {
     if (mode3d && map3d) {

@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%231e4ed8'/><text x='50' y='66' font-size='48' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>Q</text></svg>">
 </head>
 <body>
@@ -33,7 +33,7 @@
 
   <div class="searchbox">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-    <input id="searchInput" type="search" placeholder="Ko‘cha yoki joy qidiring… (masalan: Amir Temur)" autocomplete="off">
+    <input id="searchInput" type="search" placeholder="Ko‘cha qidirish…" autocomplete="off">
     <div id="searchResults" class="search-results hidden"></div>
   </div>
 
@@ -133,7 +133,7 @@
       <p><i class="dot red"></i> Radar / kamera</p>
       <p><i class="dot violet"></i> Tekshiruv, mashina to‘xtatilmoqda</p>
     </div>
-    <p class="disclaimer">Ma’lumotlar foydalanuvchilar xabari asosida yangilanadi va rasmiy emas. Jonli joylashuv hech qanday rasmiy manbadan olinmaydi — yangilikni “Hozir ham shu yerda” deb tasdiqlab turing.</p>
+    <p class="disclaimer">Xabarlar foydalanuvchilardan — rasmiy emas.</p>
   </aside>
 
   <main class="map-wrap">
@@ -141,7 +141,6 @@
     <div id="map3d" class="hidden"></div>
     <div id="addHint" class="add-hint hidden">Xaritada GAI turgan joyni bosing</div>
 
-    <div id="nearPill" class="near-pill hidden"></div>
     <div id="connPill" class="conn-pill">● Serverga ulanmoqda…</div>
 
     <div id="proximityAlert" class="proximity-alert hidden">
@@ -159,7 +158,6 @@
         <button id="closeRouteBtn" class="btn-icon" aria-label="Yopish">✕</button>
       </div>
       <p id="routeInfo" class="route-info"></p>
-      <p id="routeDetail" class="route-detail"></p>
       <div class="route-actions">
         <button id="fitRouteBtn" class="btn btn-ghost">Xaritada ko‘rish</button>
         <button id="clearRouteBtn" class="btn btn-ghost">Yo‘lni yopish</button>
@@ -195,7 +193,7 @@
       </div>
     </div>
 
-    <div class="attribution">Xarita: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Wikimedia · Esri · OpenTopoMap · OpenMapTiles/OpenFreeMap (3D)</div>
+    <div class="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · OpenMapTiles · Esri</div>
   </main>
 </div>
 
@@ -239,6 +237,6 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="data.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

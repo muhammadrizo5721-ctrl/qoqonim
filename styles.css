@@ -99,7 +99,6 @@ button,input,textarea{font:inherit}
 .follow-toggle{display:flex;gap:7px;align-items:center;font-size:12.5px;color:#475569;cursor:pointer}
 
 /* Xarita ustidagi ogohlantirish va marshrut */
-.near-pill{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:1000;background:var(--blue-dark);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
 .proximity-alert{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1100;width:min(560px,calc(100% - 80px));background:#fff7ed;border:1.5px solid #f59e0b;border-radius:16px;padding:13px 15px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow)}
 .proximity-texts{flex:1;min-width:0}
 .proximity-texts strong{color:#92400e;font-size:15px}
@@ -111,12 +110,10 @@ button,input,textarea{font:inherit}
 .route-head{display:flex;justify-content:space-between;align-items:center}
 .route-head h3{margin:0;font-size:16px;color:#14532d}
 .route-info{margin:8px 0 0;font-weight:700;font-size:14px;line-height:1.45}
-.route-detail{margin:5px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
 .route-actions{display:flex;gap:8px;margin-top:12px}
 .map-btn.active{background:#16a34a;color:#fff;border-color:#16a34a}
 .user-wrap{position:relative;width:38px;height:38px}
 .user-arrow{position:absolute;inset:0;width:38px;height:38px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
-.route-end-label{background:#16a34a;color:#fff;font-weight:700;font-size:11px;padding:3px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap}
 
 /* Antiradar */
 .antiradar-box{margin-top:13px;border-top:1px dashed #86efac;padding-top:11px}
@@ -151,17 +148,14 @@ button,input,textarea{font:inherit}
 .leaflet-popup-content{margin:15px 17px;font-family:inherit;line-height:1.45;min-width:210px}
 .leaflet-popup-tip{box-shadow:none}
 .leaflet-popup-close-button{color:#64748b!important;font-size:17px!important;top:8px!important;right:10px!important}
-.city-label{background:transparent!important;border:none!important;box-shadow:none!important;font-size:23px;font-weight:800;letter-spacing:.30em;text-indent:.30em;color:#334155;opacity:.34;text-shadow:0 1px 0 #ffffff99;pointer-events:none}
-.city-label:before{display:none!important}
-.map-zoom-high .city-label{display:none!important}
-.gai-pin-wrap{position:relative;width:44px;height:52px;display:grid;place-items:center}
+.map-zoom-high .gai-pin-wrap{position:relative;width:44px;height:52px;display:grid;place-items:center}
 .gai-pin-wrap .gai-marker{width:44px;height:52px}
 .gai-pin-wrap.is-old .gai-marker{opacity:.78;filter:saturate(.65)}
 .gai-pin-wrap.is-active::after{content:"";position:absolute;top:0;left:50%;width:38px;height:38px;margin-left:-19px;border-radius:50%;border:2px solid #2563eb;animation:pinping 1.8s ease-out infinite;pointer-events:none}
 @keyframes pinping{0%{transform:scale(.55);opacity:.75}80%{transform:scale(1.55);opacity:0}100%{opacity:0}}
 .marker-cluster{background:rgba(30,78,216,.38)!important}
 .marker-cluster div{background:var(--blue)!important;color:#fff!important;font-weight:800;box-shadow:0 4px 12px rgba(15,23,42,.3)}
-.attribution{max-width:46vw;text-align:right;line-height:1.35}
+.attribution{max-width:72vw;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;padding:2px 7px}
 
 /* 3D xarita (MapLibre) */
 #map3d{position:absolute;inset:0;z-index:1;background:#e9eef2}
@@ -233,8 +227,7 @@ button,input,textarea{font:inherit}
 .night .coords{color:var(--muted)}
 .night .route-panel{background:#101a2e;border-top-color:#16a34a}
 .night .route-head h3{color:#86efac}
-.night .route-detail{color:var(--muted)}
-.night .proximity-alert{background:#2b1d07;border-color:#d97706}
+.night .night .proximity-alert{background:#2b1d07;border-color:#d97706}
 .night .proximity-texts strong{color:#fbbf24}
 .night .proximity-texts p{color:#d8c9a3}
 .night .map-btn{background:#16233c;color:#dbeafe;border-color:var(--line)}
@@ -249,8 +242,7 @@ button,input,textarea{font:inherit}
 .night .leaflet-container{background:#0b1120}
 .night .leaflet-tile-pane{filter:invert(0.90) hue-rotate(185deg) saturate(0.65) brightness(0.92) contrast(0.95)}
 .night .leaflet-container.satellite-base .leaflet-tile-pane{filter:brightness(0.60) contrast(1.08) saturate(0.85)}
-.night .city-label{color:#cbd5e1;text-shadow:0 1px 3px #000}
-.night .disclaimer,.night .legend p{color:var(--muted)}
+.night .night .disclaimer,.night .legend p{color:var(--muted)}
 .night .toast{background:#1d4ed8}
 
 /* Realtime aloqa holati */
