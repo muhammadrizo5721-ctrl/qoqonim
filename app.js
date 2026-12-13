@@ -776,6 +776,7 @@ function onPosition(pos) {
   updateAutoSpeed();
   if (antiRadarOn) updateAntiRadar();
   if (hudOn) updateHud();
+  updateSpeedo();
 }
 
 // ---------- Silliq GPS animatsiyasi + HUD ----------
@@ -862,12 +863,35 @@ document.getElementById("hudBtn").addEventListener("click", () => {
   hudOn = !hudOn;
   document.getElementById("hudMode").classList.toggle("hidden", !hudOn);
   document.getElementById("hudBtn").classList.toggle("active", hudOn);
+  updateSpeedo();
   if (hudOn) {
     if (!tracking) toggleTracking();
     if (myPos) updateHud();
   }
 });
 document.getElementById("hudClose").addEventListener("click", () => document.getElementById("hudBtn").click());
+function updateSpeedo() {
+  const el = document.getElementById("speedo");
+  if (!el) return;
+  const show = tracking && myPos && !antiRadarOn && !hudOn;
+  el.classList.toggle("hidden", !show);
+  if (!show) return;
+  const kmh = myPos.speedKmh || 0;
+  document.getElementById("speedoVal").textContent = kmh < 1 ? 0 : Math.round(kmh);
+  const limRaw = effectiveLimit();
+  const lim = limRaw === 0 ? 999 : limRaw;
+  document.getElementById("speedoLimit").textContent = limRaw === 0 ? "∞" : limRaw;
+  el.classList.toggle("over", kmh > lim + 2);
+  const scale = Math.max(120, lim * 1.4);
+  const frac = Math.min(1, kmh / scale);
+  const arc = document.getElementById("speedoArc");
+  const C = 2 * Math.PI * 45;
+  arc.style.strokeDasharray = C.toFixed(1);
+  arc.style.strokeDashoffset = (C * (1 - frac)).toFixed(1);
+}
+document.getElementById("speedo").addEventListener("click", () => {
+  if (!hudOn) document.getElementById("hudBtn").click();
+});
 document.getElementById("headingToggle").addEventListener("change", e => {
   heading3dMode = e.target.checked;
   saveSettings({ heading3d: heading3dMode });
@@ -1081,6 +1105,7 @@ function updateAntiRadar() {
 
 document.getElementById("antiRadarToggle").addEventListener("change", e => {
   antiRadarOn = e.target.checked;
+  updateSpeedo();
   saveSettings({ antiRadar: antiRadarOn });
   document.getElementById("antiRadarSettings").classList.toggle("hidden", !antiRadarOn);
   document.getElementById("antiHud").classList.toggle("hidden", !antiRadarOn);
@@ -1107,6 +1132,7 @@ function setTrackingUi() {
   btn.textContent = tracking ? "Kuzatuvni to‘xtatish" : "Jonli kuzatuvni yoqish";
   btn.classList.toggle("on", tracking);
   document.getElementById("locateBtn").classList.toggle("active", tracking);
+  updateSpeedo();
 }
 
 function toggleTracking() {

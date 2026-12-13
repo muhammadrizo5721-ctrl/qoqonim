@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=23">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%231e4ed8'/><text x='50' y='66' font-size='48' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>Q</text></svg>">
 </head>
 <body>
@@ -138,6 +138,12 @@
     <div id="addHint" class="add-hint hidden">Xaritada GAI turgan joyni bosing</div>
 
     <div id="connPill" class="conn-pill">● Serverga ulanmoqda…</div>
+    <button id="speedo" class="speedo hidden" title="Tezlik — bosilsa HUD ochiladi">
+      <svg class="speedo-arc" viewBox="0 0 100 100" aria-hidden="true"><circle class="speedo-bg" cx="50" cy="50" r="45"/><circle id="speedoArc" class="speedo-fg" cx="50" cy="50" r="45"/></svg>
+      <span id="speedoVal" class="speedo-val">0</span>
+      <span class="speedo-unit">km/soat</span>
+      <span id="speedoLimit" class="speedo-limit">60</span>
+    </button>
 
     <div id="proximityAlert" class="proximity-alert hidden">
       <div class="proximity-texts">
@@ -277,6 +283,6 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="data.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
