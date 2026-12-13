@@ -171,6 +171,8 @@ button,input,textarea{font:inherit}
 .maplibregl-popup-content{border-radius:16px;padding:14px 16px;box-shadow:0 12px 32px rgba(15,23,42,.28);min-width:210px}
 .maplibregl-popup-close-button{color:#64748b;font-size:17px;top:6px;right:9px}
 .maplibregl-canvas:focus{outline:none}
+/* MapLibre markerlari absolute bo'lishi shart — bizning relative klasslar uni ezmasligi kerak */
+.maplibregl-marker{position:absolute!important;pointer-events:auto}
 
 /* Marshrut paneli */
 .nav-panel{background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:13px;margin-bottom:14px}
